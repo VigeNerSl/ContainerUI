@@ -1,6 +1,6 @@
 {
     "name": "containerui",
-    "version": "1.0.0-beta.6",
+    "version": "1.0.0-beta.7",
     "description": "A reactive UI framework for Minecraft Bedrock container interfaces — signals, components, hooks and JSX, with a scheduler that respects the tick budget. Not an official Minecraft product; not approved by or associated with Mojang or Microsoft.",
     "type": "module",
     "license": "MIT",
@@ -57,6 +57,7 @@
         "check:layers": "node tools/check-layers.mjs",
         "check:version": "node tools/check-version.mjs",
         "check:license": "node tools/check-license.mjs",
+        "check:virtual-exports": "node tools/check-virtual-exports.mjs",
         "generate:pack": "node tools/generate-pack.mjs",
         "smoke": "node tools/smoke/vendored.mjs",
         "smoke:itemguard": "node tools/smoke/itemguard.mjs",
@@ -66,7 +67,7 @@
         "test": "node tools/optional.mjs test",
         "typecheck": "tsc -p tsconfig.json --noEmit",
         "build:release": "npm run build && node tools/build-release.mjs",
-        "verify": "npm run build && npm run check:layers && npm run check:version && npm run check:license && npm run test && npm run smoke && npm run smoke:itemguard && npm run smoke:interaction && npm run smoke:form && npm run smoke:core && npm run typecheck && npm run generate:pack"
+        "verify": "npm run build && npm run check:layers && npm run check:version && npm run check:license && npm run check:virtual-exports && npm run test && npm run smoke && npm run smoke:itemguard && npm run smoke:interaction && npm run smoke:form && npm run smoke:core && npm run typecheck && npm run generate:pack"
     },
     "peerDependencies": {
         "@minecraft/server": "^2.9.0"

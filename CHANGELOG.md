@@ -2,6 +2,12 @@
 
 Every public release, newest first. Breaking changes are listed under their own heading.
 
+## 1.0.0-beta.7 - 2026-12-11
+
+### Fixed
+
+- The Virtual entry now exports `createWorldBackend`, `createEntityBackend` and the inventory storages, so a Virtual pack can save its data.
+
 ## 1.0.0-beta.6 - 2026-12-11
 
 The shared packs are now version `1.0.3`: they add two entities, `containerui:virtual_storage` and

@@ -24,6 +24,7 @@ suites, the type check and the pack generation; `build:release` is separate.
 | `check-layers.mjs` | `src/core/` never touches `@minecraft/server`, relative imports end in `.js`, and the only bare imports are `@minecraft/*` modules. |
 | `check-version.mjs` | The `VERSION` the library exports equals the version in `package.json`. |
 | `check-license.mjs`, `license-banner.mjs` | The licence banner at the top of each entry file matches `LICENSE`. |
+| `check-virtual-exports.mjs` | Every stable export is in the Virtual entry too, or listed as left out on purpose. |
 | `optional.mjs` | Runs a task that needs a folder this repository does not include (`test/`). Without the folder the task prints `SKIPPED` and succeeds. |
 
 ## smoke/

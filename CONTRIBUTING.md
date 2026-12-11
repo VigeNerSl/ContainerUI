@@ -71,6 +71,7 @@ npm run build            # compile to dist/ and copy the licence and logos next 
 npm run check:layers     # core stays platform-free; relative imports end in .js; bare imports are @minecraft/* only
 npm run check:version    # VERSION matches package.json
 npm run check:license    # the licence banner on the entry files matches LICENSE
+npm run check:virtual-exports  # the Virtual entry exports every stable helper it can
 npm run smoke            # the copied build loads through Node's real ESM loader
 npm run smoke:core       # the core runtime, surface, components, hooks, storage, lists, blocks, logging, lifecycle
 npm run smoke:itemguard  # the anti-duplication guard

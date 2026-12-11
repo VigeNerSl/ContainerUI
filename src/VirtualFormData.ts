@@ -62,3 +62,9 @@ export {
     type DynamicPropertyOptions,
     type DynamicPropertyValue,
 } from "./platform/world/worldHooks.js";
+export { createWorldBackend, createEntityBackend } from "./platform/world/persistence.js";
+export { PlayerInventoryStorage, PLAYER_INVENTORY_WATCH_INTERVAL_TICKS } from "./platform/storage/playerStorage.js";
+export { PlayerEnderStorage } from "./platform/storage/enderStorage.js";
+export { EntityInventoryStorage } from "./platform/storage/entityInventoryStorage.js";
+export { inventoryContainerOf, enderContainerOf } from "./platform/storage/inventoryContainer.js";
+export { createContainerWatcher, type ContainerWatcher } from "./platform/storage/containerWatch.js";

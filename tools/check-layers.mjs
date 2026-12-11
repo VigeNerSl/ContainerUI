@@ -1,8 +1,10 @@
 /**
  * Checks the invariants that keep the library loadable in Bedrock:
  *
- * 1. Only `src/platform/` imports `@minecraft/server`, and `src/core/` never imports
- *    `src/platform/`. Only the root `src/ContainerFormData.ts` joins the two.
+ * 1. Only the platform backends (`src/platform/`, `src/platform-virtual/`) import
+ *    `@minecraft/server`, and `src/core/` never imports a backend. The root entries may join
+ *    core with the backends, but outside `src/platform-virtual/` only `src/VirtualFormData.ts`
+ *    imports it.
  * 2. Every import specifier has a form Bedrock can resolve: relative specifiers end in `.js`, and
  *    the only bare specifiers are the `@minecraft/*` modules a manifest can declare.
  * 3. No player messaging. Diagnostics go to the console, in the library and the tools.
@@ -12,8 +14,13 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
 const SOURCE_ROOT = "src";
-const PLATFORM_PREFIX = join("src", "platform") + sep;
+/** Folders that may talk to the Minecraft API: the stable backend and the beta virtual backend. */
+const PLATFORM_PREFIXES = [join("src", "platform") + sep, join("src", "platform-virtual") + sep];
+/** The beta backend, which the stable entry must never reach. */
+const VIRTUAL_PREFIX = join("src", "platform-virtual") + sep;
 const CORE_PREFIX = join("src", "core") + sep;
+/** The only file outside the beta backend that may import it. */
+const VIRTUAL_ROOT = join("src", "VirtualFormData.ts");
 const ALLOWED_BARE_PREFIX = "@minecraft/";
 /** Folders checked for banned APIs besides `src`; each is optional. */
 const CHECKED_ROOTS = ["tools", "test"];
@@ -60,7 +67,7 @@ const bannedApiViolations = (file) => {
 };
 
 const importViolations = (file) => {
-    const isPlatformFile = file.startsWith(PLATFORM_PREFIX);
+    const isPlatformFile = PLATFORM_PREFIXES.some((prefix) => file.startsWith(prefix));
     const isCoreFile = file.startsWith(CORE_PREFIX);
 
     return extractSpecifiers(readFileSync(file, "utf8")).flatMap((specifier) => {
@@ -69,13 +76,17 @@ const importViolations = (file) => {
         if (specifier.startsWith(".")) {
             const reasons = [];
             if (!specifier.endsWith(".js")) reasons.push("relative imports must end in .js — Bedrock does not resolve extensionless paths");
-            if (isCoreFile && join(dirname(file), specifier).startsWith(PLATFORM_PREFIX)) {
-                reasons.push("src/core/ may not import src/platform/ — the core must load without the game");
+            if (isCoreFile && PLATFORM_PREFIXES.some((prefix) => join(dirname(file), specifier).startsWith(prefix))) {
+                reasons.push("src/core/ may not import a platform backend — the core must load without the game");
+            }
+            const mayReachVirtual = file.startsWith(VIRTUAL_PREFIX) || file === VIRTUAL_ROOT;
+            if (!mayReachVirtual && join(dirname(file), specifier).startsWith(VIRTUAL_PREFIX)) {
+                reasons.push("only src/VirtualFormData.ts may import the beta virtual backend — the stable entry must keep loading on the stable API");
             }
             return reasons.map(violation);
         }
         if (specifier.startsWith(ALLOWED_BARE_PREFIX)) {
-            return isPlatformFile ? [] : [violation("only src/platform/ may depend on the Minecraft API — the core must stay platform-agnostic")];
+            return isPlatformFile ? [] : [violation("only a platform backend may depend on the Minecraft API — the core must stay platform-agnostic")];
         }
         return [violation("bare specifiers other than @minecraft/* cannot resolve in Bedrock (there is no node_modules)")];
     });

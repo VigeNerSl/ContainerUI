@@ -4,18 +4,29 @@ import { world, type Container, type ContainerSlot, type ItemStack, type Player,
 import { areItemsEqual, type Dispose, type ItemView } from "../../core/index.js";
 import { CURSOR_INVENTORY_COMPONENT_ID } from "../constants.js";
 import { inventoryContainerOf } from "../storage/inventoryContainer.js";
+import { onPlayerCursorItem } from "./cursorChanges.js";
+import { probeOfView, type SlotProbe } from "./slotMatching.js";
 import { onPlayerInventoryChange } from "./inventoryChanges.js";
 import { fromItemStack, toStorageStack } from "../items/itemConversion.js";
 import { isRenderedItem } from "../items/itemMarker.js";
 import { scrubInventoryOf, scrubStorageItem, spillToPlayer } from "../items/itemSweeps.js";
 import { takeOwnItemsOut } from "../items/storageItems.js";
 import { probeOfHandle, probeOfStack, slotHandlesOf } from "./slotHandles.js";
-import type { SlotProbe } from "./slotMatching.js";
 
 /** Where a returned item went: the inventory, the ground at the player's feet, or both when only part fit. */
 export type ReturnPlace = "inventory" | "feet" | "inventory+feet";
 
 const NOTHING_SWEPT: readonly SlotProbe[] = [];
+
+/** Scan passes a grabbed copy is kept as cursor evidence, so a late surface change still finds its take. */
+const GRAB_HOLD_PASSES = 3;
+
+/** A rendered copy a cursor event already tore off, kept until the scan attributes it to a take. */
+interface GrabbedCursor {
+    probe: SlotProbe;
+    view: ItemView;
+    passesLeft: number;
+}
 
 const areTagsEqual = (first: ItemView["tags"], second: ItemView["tags"]): boolean => {
     const firstKeys = Object.keys(first ?? {});
@@ -47,9 +58,11 @@ export class ViewerInventory {
     #passContainer: Container | null = null;
     #slots: ContainerSlot[] | null = null;
     #unsubscribeChanges: Dispose | null;
+    #unsubscribeCursor: Dispose | null;
     #isDirty = true;
     #scrubbedStacks = 0;
     #swept: SlotProbe[] = [];
+    #grabbedCursors: GrabbedCursor[] = [];
 
     /**
      * @param player The viewer.
@@ -64,6 +77,7 @@ export class ViewerInventory {
             onPlayerInventoryChange(this.#playerId, () => {
                 this.#isDirty = true;
             }) ?? null;
+        this.#unsubscribeCursor = onPlayerCursorItem(this.#playerId, (item) => this.#reclaimGrabbed(item)) ?? null;
     }
 
     /** The viewer's entity id. */
@@ -93,6 +107,8 @@ export class ViewerInventory {
     /** Starts a scan pass: the container is resolved at most once until {@link endPass}. */
     beginPass(): void {
         this.#isInPass = true;
+        this.#grabbedCursors = this.#grabbedCursors.filter((grabbed) => grabbed.passesLeft > 0);
+        for (const grabbed of this.#grabbedCursors) grabbed.passesLeft--;
     }
 
     /** Ends a scan pass. */
@@ -217,6 +233,8 @@ export class ViewerInventory {
 
     /** What the viewer holds on the cursor, or `null`. */
     probeCursor(): SlotProbe | null {
+        const grabbed = this.#grabbed;
+        if (grabbed) return grabbed.probe;
         try {
             const stack = this.#cursor()?.item;
             return stack ? probeOfStack(stack) : null;
@@ -227,6 +245,7 @@ export class ViewerInventory {
 
     /** Whether the cursor holds a rendered copy. */
     isCursorRendered(): boolean {
+        if (this.#grabbed) return true;
         try {
             return isRenderedItem(this.#cursor()?.item);
         } catch {
@@ -245,6 +264,8 @@ export class ViewerInventory {
 
     /** Full read of what the viewer holds on the cursor, lore included, or `null`. */
     readCursor(): ItemView | null {
+        const grabbed = this.#grabbed;
+        if (grabbed) return grabbed.view;
         try {
             return fromItemStack(this.#cursor()?.item);
         } catch {
@@ -254,37 +275,19 @@ export class ViewerInventory {
 
     /** Removes a rendered copy from the viewer's cursor, as the surface closes. */
     discardMarkedCursor(): void {
-        try {
-            const cursor = this.#cursor();
-            const stack = cursor?.item;
-            if (!cursor || !stack || !isRenderedItem(stack)) return;
-            const own = takeOwnItemsOut(stack);
-            cursor.clear();
-            this.#onTrace(`cursor-discarded item=${stack.typeId}`);
-            this.returnOwnItems(own);
-        } catch {
-            // A read-only window, or the player is gone; the sweeps still run.
-        }
+        const stack = this.#clearCursor();
+        if (stack) this.#onTrace(`cursor-discarded item=${stack.typeId}`);
     }
 
     /**
-     * Takes a rendered copy off the cursor.
+     * Takes a rendered copy off the cursor, or consumes the copy a cursor event already took off.
      *
      * @returns How many items went; 0 when the cursor held nothing of ours.
      */
     reclaimCursor(): number {
-        try {
-            const cursor = this.#cursor();
-            const stack = cursor?.item;
-            if (!cursor || !stack || !isRenderedItem(stack)) return 0;
-            const amount = stack.amount;
-            const own = takeOwnItemsOut(stack);
-            cursor.clear();
-            this.returnOwnItems(own);
-            return amount;
-        } catch {
-            return 0;
-        }
+        const grabbed = this.#isInPass ? this.#grabbedCursors.shift() : undefined;
+        if (grabbed) return grabbed.probe.amount;
+        return this.#clearCursor()?.amount ?? 0;
     }
 
     /**
@@ -363,10 +366,13 @@ export class ViewerInventory {
         return swept;
     }
 
-    /** Unsubscribes from the inventory-change event. */
+    /** Unsubscribes from the inventory-change and cursor-item events. */
     dispose(): void {
         this.#unsubscribeChanges?.();
         this.#unsubscribeChanges = null;
+        this.#unsubscribeCursor?.();
+        this.#unsubscribeCursor = null;
+        this.#grabbedCursors = [];
     }
 
     /**
@@ -394,6 +400,47 @@ export class ViewerInventory {
         } catch {
             return 0;
         }
+    }
+
+    /** The copy a cursor event took off, which a running pass still reads as the cursor. */
+    get #grabbed(): GrabbedCursor | undefined {
+        return this.#isInPass ? this.#grabbedCursors[0] : undefined;
+    }
+
+    /**
+     * Removes a rendered copy from the engine's cursor.
+     *
+     * @returns The copy that went, or `undefined` when the cursor held nothing of ours.
+     */
+    #clearCursor(): ItemStack | undefined {
+        try {
+            const cursor = this.#cursor();
+            const stack = cursor?.item;
+            if (!cursor || !stack || !isRenderedItem(stack)) return undefined;
+            const own = takeOwnItemsOut(stack);
+            cursor.clear();
+            this.returnOwnItems(own);
+            return stack;
+        } catch {
+            // A read-only window, or the player is gone; the sweeps still run.
+            return undefined;
+        }
+    }
+
+    /**
+     * Reclaims a rendered copy a cursor event reported, before the next scan sees it. The copy is
+     * remembered as cursor evidence, so the scan still attributes the grab to its take.
+     */
+    #reclaimGrabbed(item: ItemStack): void {
+        if (!isRenderedItem(item)) return;
+        const view = fromItemStack(item);
+        if (!view) return;
+        const amount = this.#clearCursor()?.amount;
+        if (!amount) return;
+        const reclaimed = { ...view, amount };
+        const probe = probeOfView(reclaimed);
+        if (view.lore) probe.lore = view.lore;
+        this.#grabbedCursors.push({ probe, view: reclaimed, passesLeft: GRAB_HOLD_PASSES });
     }
 
     /**

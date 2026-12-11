@@ -2,8 +2,9 @@
 
 Every export of the library, grouped by area, with its signature and a link to the page that explains
 it. All names are exported from the main entry (`containerui`, or `ContainerFormData.js` in a copied
-tree). Names marked **core** are also exported from `containerui/core` (`core/index.js`), which loads
-without the game.
+tree) unless their section says otherwise. Names marked **core** are also exported from
+`containerui/core` (`core/index.js`), which loads without the game. The virtual-container names come
+from the separate virtual entry (`containerui/virtual`, or `VirtualFormData.js` in a copied tree).
 
 Types are listed with the functions that use them.
 
@@ -301,6 +302,38 @@ Types: `OpenContainerOptions`, `ContainerSession`, `BedrockSurfaceOptions`, `Sur
 
 Types: `BlockContainerOptions`, `BlockContainerRenderContext`, `BlockContainerEvent`.
 
+## Virtual containers (beta)
+
+These names are exported by the virtual entry (`containerui/virtual`, or `VirtualFormData.js` in a
+copied tree), not by the stable main entry. They need the `@minecraft/server` beta API.
+
+| Export | Signature | |
+| --- | --- | --- |
+| `VirtualFormData` | `new VirtualFormData(size, width = 9)` | The form builder, opening on a `VirtualContainer`; `input` and `storage` throw. `open(player, options?)` returns `VirtualContainerSession`. [→](../guides/virtual-containers.md#quick-start-the-builder) |
+| `openVirtualContainer` | `(player, element, options: OpenVirtualOptions) => VirtualContainerSession` | Opens a tree on an engine `VirtualContainer`. [→](../guides/virtual-containers.md#quick-start-openvirtualcontainer-h-and-state) |
+| `registerVirtualBlock` | `({ registry, componentName, windowSize?, title?, render? }) => void` | A block whose own inventory opens on a click. [→](../guides/virtual-containers.md#a-block-that-opens-its-own-inventory) |
+| `openVirtualBlock` | `(player, block, options?) => boolean` | Opens a block's own inventory from your code. |
+| `registerVirtualEntityBlock` | `({ registry, componentName, size, windowSize?, title?, render? }) => void` | A block with a second storage of 1 to 126 slots. [→](../guides/virtual-containers.md#a-block-with-a-bigger-storage) |
+| `VirtualHost` | `new VirtualHost(player, container, options?)` | The host adapter over one `VirtualContainer`. |
+
+Types: `OpenVirtualOptions`, `VirtualContainerSession`, `VirtualFormOpenOptions`,
+`VirtualBlockOptions`, `RegisterVirtualBlockOptions`, `RegisterVirtualEntityBlockOptions`,
+`VirtualStorageOptions`, `VirtualStorageContext`, `VirtualStorageTitleContext`, `VirtualHostOptions`,
+`VirtualOpenFailure`, `VirtualContainer`, `VirtualContainerAfterEvents`,
+`VirtualContainerCloseAfterEvent`, `VirtualContainerCloseReason`,
+`VirtualContainerItemChangeAfterEvent`, `VirtualContainerOpenErrorReason`.
+
+## Item database
+
+| Export | Signature | |
+| --- | --- | --- |
+| `ItemDatabase` | `new ItemDatabase({ namespace })` | `ready`, `set`, `get`, `has`, `delete`, `keys`, `storage`. [→](../guides/item-database.md) |
+| `DatabaseStorage` | `ItemDatabase.storage({ key, size })` returns one | A key as a live `SlotStorage`; adds `isDirty` and `flush()`. |
+
+Types: `ItemDatabaseOptions`, `DatabaseStorageOptions`.
+
+Both are also exported by the virtual entry.
+
 ## Logging
 
 | Export | Signature | |
@@ -343,4 +376,4 @@ Types: `SlotProbe`, `PendingTake`, `TakeResolution`, `TrackerIO`, `ScanPassResul
 
 | Export | |
 | --- | --- |
-| `VERSION` **core** | The library version string, such as `"1.0.0-beta.5"`. |
+| `VERSION` **core** | The library version string, such as `"1.0.0-beta.6"`. |

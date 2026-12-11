@@ -23,7 +23,8 @@ It does not run `build:release`; that is a separate command.
 
 ```
 src/
-  ContainerFormData.ts  the one import: everything, the Bedrock adapter included
+  ContainerFormData.ts  the stable entry: everything, the Bedrock adapter included
+  VirtualFormData.ts    the beta entry: the same components on virtual containers
   jsx-runtime.ts        the JSX runtime the compiler imports
   core/                 platform-free: loads and tests without the game
     reactive/             signals, computeds, effects, ownership scopes
@@ -34,15 +35,18 @@ src/
     components/           Confirm, Modal, Suspense, PagedList, QuantityPicker, Routes, StorageSlots…
     storage/              SlotStorage, key-value persistence
     host/                 the HostAdapter interface and an in-memory test host
-  platform/             the Bedrock adapter: the only folder allowed to touch @minecraft/server
+  platform/             the stable Bedrock adapter
     surface/              the menu entity, opening and closing
     scan/                 working out what the player did
     block/                block containers
+    database/             the item database: stacks kept in world structures
     items/                ItemStack conversion, the anti-duplication guard, shulker reading
     storage/              the player-inventory storage, the external-change watch
     world/                scores and dynamic properties
+  platform-virtual/     the beta adapter: VirtualContainer menus and virtual blocks
 documentation/          the user guide and API reference
 tools/                  layer check, pack generator, build helpers, smoke suites in smoke/
+                        block name translations in glass-names/, the three builds in variants.mjs
 ```
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the pieces fit together.
@@ -50,8 +54,9 @@ tools/                  layer check, pack generator, build helpers, smoke suites
 ## The rules that matter
 
 - **`core/` never touches the game.** The platform reports physical facts and the core decides what they
-  mean. `npm run check:layers` enforces it, so a change in `core/` cannot import `@minecraft/server` or
-  `platform/`.
+  mean. `npm run check:layers` enforces it, so a change in `core/` cannot import `@minecraft/server`,
+  `platform/` or `platform-virtual/`. Only those two folders talk to the game, and the stable entry never
+  reaches the beta one.
 - **Every relative import ends in `.js`.** Bedrock's module loader needs it, and the layer check reports
   any that does not.
 - **Fix a bug with a check that fails without the fix.** The smoke suites in `tools/smoke/` are where

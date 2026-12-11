@@ -48,13 +48,16 @@ your add-on.
 
 Requirements:
 
-- Minecraft Bedrock 1.26.20 or later.
-- Script API module `@minecraft/server` 2.9.0 or later. The library uses no beta API, so the world does
-  not need the *Beta APIs* experiment.
+- Minecraft Bedrock 1.26.20 or later for the entity build; the virtual build needs 1.26.70 or later.
+- Script API module `@minecraft/server` 2.9.0 or later for the entity build. It uses no beta API, so
+  the world does not need the *Beta APIs* experiment. The virtual build (`VirtualFormData.js`) needs
+  the beta API: declare the module as `"beta"` and enable *Beta APIs*. Both builds are covered in
+  [Virtual containers](documentation/guides/virtual-containers.md).
 
 ### 1. Install the packs
 
-The packs hold the menu entity, the block storage entity, the entity behind storages opened by click, the screen layouts and the 17 flat glass
+The packs hold the menu entity, the block storage entity, the virtual storage entity, the entity behind
+storages opened by click, the database storage entity, the screen layouts and the 17 flat glass
 blocks, and contain no scripts. The resource pack also shows hover text on touch in every container
 screen of the world, vanilla ones included. Get the package and copy them into your game:
 
@@ -139,6 +142,11 @@ builds a counter and a small shop step by step.
 - **Storages opened by click.** A shulker box in hand, an ender chest or your add-on's backpack, shown
   as the game's own chest and written through as the player changes it.
   [Storages opened by click](documentation/guides/held-storage.md)
+- **Virtual containers.** Menus on the engine's `VirtualContainer` with no menu entity, and virtual
+  blocks that open their own inventory or keep up to 126 slots.
+  [Virtual containers](documentation/guides/virtual-containers.md)
+- **An item database.** Keyed item stacks for banks, mail and auctions, saved as world structures.
+  [Item database](documentation/guides/item-database.md)
 - **Real items.** Enchantments, durability, potions, block states and invisible tags.
 - **Flat glass.** Seventeen seamless glass tiles for borders and backdrops.
   [Flat glass](documentation/guides/flat-glass.md)
@@ -159,7 +167,7 @@ builds a counter and a small shop step by step.
 
 ## Status
 
-`1.0.0-beta.5` is the current release; the first public one was `1.0.0-beta.1`. Menus, block containers,
+`1.0.0-beta.6` is the current release; the first public one was `1.0.0-beta.1`. Menus, block containers,
 modals, loading states, pages and quantities have been run in a live world on a computer and on a phone,
 and the core and the interaction logic are covered by automated checks. It is a beta: the API may still
 change before 1.0, and every breaking change will be listed in the changelog.

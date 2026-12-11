@@ -1,9 +1,11 @@
 # Shulker reader
 
-The stable Script API cannot read or change the items inside a shulker box **item**: the contents are
-part of the item's data, and there is no component for them. `readShulkerContents` reads them anyway,
-by placing a copy of the shulker box as a block, reading the block's inventory, and removing
-everything again; `writeShulkerContents` makes a shulker box item holding the contents you give it.
+`readShulkerContents` reads the items inside a shulker box **item**, and `writeShulkerContents` makes a
+shulker box item holding the contents you give it.
+
+Since Minecraft 26.70 the item has an inventory component, and both work through it at once, without
+touching the world. Older versions have no such component, so the library places a copy of
+the shulker box as a block, works on the block's inventory, and removes everything again.
 
 ```tsx
 import type { Player } from "@minecraft/server";
@@ -29,15 +31,15 @@ Returns a promise of 27 entries, one per shulker slot: an `ItemView`, or `null` 
   read empty.
 - The views are **real items** (they carry `native`, except a menu copy someone put in, which reads
   as a plain view). Show them with `toDisplayView`, or the player could take copies out of the menu.
-- The shulker item you pass is not changed or consumed. Only a copy is placed.
-- It takes a few ticks: about 0.4 s with the defaults.
+- The shulker item you pass is not changed or consumed.
+- Before 26.70 it takes a few ticks: about 0.4 s with the defaults.
 
 ## Writing a shulker box
 
 `writeShulkerContents({ player, shulkerStack, contents, onEvent? })` makes a new shulker box item
-holding `contents`: up to 27 `ItemView`s, `null` for an empty slot. A shulker box of the same type is
-placed high above the player, filled, turned back into an item and removed, all in one tick, so unlike
-reading it takes no waiting.
+holding `contents`: up to 27 `ItemView`s, `null` for an empty slot. It never waits. Before 26.70 a
+shulker box of the same type is placed high above the player, filled, turned back into an item and
+removed, all in one tick.
 
 ```ts
 const result = writeShulkerContents({ player, shulkerStack: held, contents: [{ typeId: "minecraft:diamond", amount: 3 }] });
@@ -50,11 +52,14 @@ if (result) inventory.setItem(player.selectedSlotIndex, result.stack);
   be made (`onEvent` says why). `leftovers` lists what it could not hold, each with the index it had in
   `contents`: another shulker box (a shulker box holds none, as in the game), past the 27th slot, or an
   item no stack could be made from, such as one of an unknown type. Give them back to the player.
-- **It never throws.** It reports `written` (`occupied=N leftovers=M`) or the failure through `onEvent`.
-- It needs one air block in the player's column: the highest below the world's ceiling is used. A
-  read needs more room, a 3×3×3 of air.
+- **It never throws.** It reports `written` (`occupied=N leftovers=M via=item` or `via=block`) or the
+  failure through `onEvent`.
+- Before 26.70 it needs one air block in the player's column: the highest below the world's
+  ceiling is used. A read needs more room, a 3×3×3 of air.
 
 ## How it works
+
+This is the path before Minecraft 26.70, where the item has no inventory component.
 
 1. A column of air is found high above the player (at most y 300, below the world's ceiling), with a
    3×3×3 air space around the spot.
@@ -128,6 +133,8 @@ const contents = await readShulkerContents(player, held, {
 ```
 
 ## Requirements and limits
+
+Before Minecraft 26.70:
 
 - The reader places and removes blocks high in the player's column, so that space must be loaded and
   free. In a dimension with a low ceiling or a column built full up, it reports `no-safe-space`.

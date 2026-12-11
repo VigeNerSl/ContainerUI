@@ -1,5 +1,6 @@
 /** A fluent builder for container screens. It compiles to the same element tree as JSX. */
 
+import { log } from "../logging/logger.js";
 import { signal, type Signal } from "../reactive/signal.js";
 import { h, type Child, type ComponentType, type InputEvent, type ItemSource, type SlotEvent, type VNode } from "../runtime/element.js";
 import { SURFACE_WIDTH, borderIndices, rectIndices, toIndex } from "../runtime/layout.js";
@@ -74,6 +75,7 @@ export class ContainerFormBuilder {
     readonly #storageIndices = new Set<number>();
     readonly #revision: Signal<number> = signal(0);
     #title = "Container";
+    #onClose: (() => void) | null = null;
 
     /**
      * @param size Slot count.
@@ -91,6 +93,17 @@ export class ContainerFormBuilder {
      */
     title(text: string): this {
         this.#title = text;
+        return this;
+    }
+
+    /**
+     * Sets what runs when the form closes, however it closed.
+     *
+     * @param handler Replaces any handler set before.
+     * @returns The builder.
+     */
+    onClose(handler: () => void): this {
+        this.#onClose = handler;
         return this;
     }
 
@@ -290,6 +303,19 @@ export class ContainerFormBuilder {
     build(): Child {
         this.#revision.value;
         return [...this.#elements.values(), ...this.#ranges];
+    }
+
+    /** Runs the `onClose` handler set when the form opened, once `closed` resolves. */
+    protected _watchClose(closed: Promise<void>): void {
+        const handler = this.#onClose;
+        if (!handler) return;
+        void closed.then(() => {
+            try {
+                handler();
+            } catch (error) {
+                log({ level: "warn", source: "surface", message: `Form close handler threw: ${String(error)}`, detail: error });
+            }
+        });
     }
 
     #claim(index: number, element: VNode): this {

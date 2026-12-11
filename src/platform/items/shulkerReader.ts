@@ -1,9 +1,10 @@
 /**
- * Reading and writing a shulker box item's contents. A read dispenses a copy as a block above the
+ * Reading and writing a shulker box item's contents. A read and a write use the item's own inventory
+ * component when the engine exposes one, and otherwise a read dispenses a copy as a block above the
  * player, which takes a few ticks; a write places and removes a block within one tick.
  */
 
-import type { Block, Dimension, ItemStack, Player } from "@minecraft/server";
+import type { Block, Container, Dimension, ItemInventoryComponent, ItemStack, Player } from "@minecraft/server";
 import type { ItemView } from "../../core/index.js";
 import { SHULKER_SIZE, hiddenYFor } from "../constants.js";
 import { notifySafely } from "../observer.js";
@@ -54,10 +55,59 @@ const airBlockAbove = (dimension: Dimension, { x, z }: { x: number; z: number })
     return undefined;
 };
 
+/** Puts `stacks` into `container` as they are, returning the indexes of the stacks it refused. */
+const putStacks = ({ container, stacks }: { container: Container; stacks: readonly (ItemStack | undefined)[] }): number[] => {
+    const refused: number[] = [];
+    stacks.forEach((stack, index) => {
+        if (!stack) return;
+        try {
+            // The game lets a script put one shulker box in another; a player cannot, and neither does this.
+            if (isShulkerBox(stack.typeId)) throw new Error("a shulker box holds no shulker box");
+            if (index >= container.size) throw new Error("no slot");
+            container.setItem(index, stack);
+        } catch {
+            refused.push(index);
+        }
+    });
+    return refused;
+};
+
+/** The detail of a `written` event: how many stacks went in, how many were refused, and the path. */
+const writtenDetail = ({ stacks, refused, via }: { stacks: readonly (ItemStack | undefined)[]; refused: readonly number[]; via: "item" | "block" }): string => {
+    return `occupied=${stacks.filter(Boolean).length - refused.length} leftovers=${refused.length} via=${via}`;
+};
+
 /**
- * Places a shulker box of `shulkerStack`'s type above the player, fills it from `stacks` as they are,
- * turns it back into an item and removes it, all within the call. Never throws: failures report
- * through `onEvent`.
+ * Fills a clone of a shulker box item through its own `minecraft:inventory` component, without placing
+ * a block. The clone keeps the item's name, lore and dynamic properties, and `shulkerStack` is not
+ * changed. Shulker boxes have the component since Minecraft 26.70.
+ *
+ * @returns The new item and the refused indexes, or `undefined` when the block path should be used.
+ */
+const fillThroughItem = ({
+    shulkerStack,
+    stacks,
+}: {
+    shulkerStack: ItemStack;
+    stacks: readonly (ItemStack | undefined)[];
+}): FilledShulker | undefined => {
+    try {
+        const clone = shulkerStack.clone();
+        const container = (clone.getComponent("minecraft:inventory") as ItemInventoryComponent | undefined)?.container;
+        if (!container) return undefined;
+        container.clearAll();
+        return { stack: clone, refused: putStacks({ container, stacks }) };
+    } catch {
+        // No component (before 26.70), or the container refuses: the block path still writes.
+        return undefined;
+    }
+};
+
+/**
+ * Fills a clone of `shulkerStack` from `stacks` as they are, through the item's own inventory
+ * component when the engine exposes one; otherwise places a shulker box of its type above the player,
+ * fills it, turns it back into an item and removes it, all within the call. `shulkerStack` is not
+ * changed. Never throws: failures report through `onEvent`.
  *
  * @internal Used by `writeShulkerContents` and by the shulker box opened by click.
  * @returns The new item and the indexes of the stacks it refused, or `undefined` when it could not be made.
@@ -77,6 +127,13 @@ export const fillShulker = ({
         notifySafely(onEvent, { kind: "not-a-shulker", detail: shulkerStack.typeId });
         return undefined;
     }
+
+    const throughItem = fillThroughItem({ shulkerStack, stacks });
+    if (throughItem) {
+        notifySafely(onEvent, { kind: "written", detail: writtenDetail({ stacks, refused: throughItem.refused, via: "item" }) });
+        return throughItem;
+    }
+
     let block: Block | undefined;
     try {
         block = airBlockAbove(player.dimension, { x: Math.floor(player.location.x), z: Math.floor(player.location.z) });
@@ -90,25 +147,14 @@ export const fillShulker = ({
             notifySafely(onEvent, { kind: "error", detail: "placed shulker has no writable container" });
             return undefined;
         }
-        const refused: number[] = [];
-        stacks.forEach((stack, index) => {
-            if (!stack) return;
-            try {
-                // The game lets a script put one shulker box in another; a player cannot, and neither does this.
-                if (isShulkerBox(stack.typeId)) throw new Error("a shulker box holds no shulker box");
-                if (index >= container.size) throw new Error("no slot");
-                container.setItem(index, stack);
-            } catch {
-                refused.push(index);
-            }
-        });
+        const refused = putStacks({ container, stacks });
         const filled = block.getItemStack(1, true);
         if (!filled) {
             notifySafely(onEvent, { kind: "error", detail: "the filled shulker gave no item" });
             return undefined;
         }
         copyItemData({ from: shulkerStack, to: filled });
-        notifySafely(onEvent, { kind: "written", detail: `occupied=${stacks.filter(Boolean).length - refused.length} leftovers=${refused.length}` });
+        notifySafely(onEvent, { kind: "written", detail: writtenDetail({ stacks, refused, via: "block" }) });
         return { stack: filled, refused };
     } catch (error) {
         notifySafely(onEvent, { kind: "error", detail: String(error) });
@@ -127,11 +173,12 @@ export const fillShulker = ({
 };
 
 /**
- * Reads the 27 slots of a shulker box item. Never throws: failures report through `onEvent` and
- * leave slots empty. The views carry real stacks; pass them through `toDisplayView` before
- * showing them in display slots.
+ * Reads the 27 slots of a shulker box item, through its own inventory component when the engine
+ * exposes one, else through a dispensed copy. Never throws: failures report through `onEvent` and
+ * leave slots empty. The views carry real stacks; pass them through `toDisplayView` before showing
+ * them in display slots.
  *
- * @param player The player above whom the shulker is dispensed.
+ * @param player The player above whom the shulker is dispensed when it has no readable component.
  * @param shulkerStack The shulker box item.
  * @param options Timing and the step observer.
  * @returns The contents, `null` for empty slots.
@@ -144,8 +191,30 @@ export const readShulkerContents = async (player: Player, shulkerStack: ItemStac
     return Array.from({ length: SHULKER_SIZE }, (_unused, index) => fromItemStack(contents?.[index]));
 };
 
+/** A shulker box container's stacks by slot. */
+const slotsOf = (container: Container): (ItemStack | undefined)[] => {
+    return Array.from({ length: Math.min(SHULKER_SIZE, container.size) }, (_unused, index) => container.getItem(index));
+};
+
 /**
- * Reads a shulker box item's slots as stacks through one dispense; the item is not changed.
+ * Reads a shulker box item's slots through its own `minecraft:inventory` component, without placing
+ * a block. Shulker boxes have the component since Minecraft 26.70.
+ *
+ * @returns The stacks by slot, or `undefined` when the dispenser path should be used.
+ */
+const readItemInventory = (shulkerStack: ItemStack): (ItemStack | undefined)[] | undefined => {
+    try {
+        const component = shulkerStack.getComponent("minecraft:inventory") as ItemInventoryComponent | undefined;
+        return component ? slotsOf(component.container) : undefined;
+    } catch {
+        // `container` throws `InvalidContainerError`: the dispenser path still reads it.
+        return undefined;
+    }
+};
+
+/**
+ * Reads a shulker box item's slots as stacks, through its own inventory component when the engine
+ * exposes one, else through one dispense; the item is not changed.
  *
  * @internal Used by the reader and by the shulker box opened by click.
  * @returns The stacks by slot, or `undefined` when the read failed.
@@ -159,6 +228,11 @@ export const readShulkerStacks = async ({
     shulkerStack: ItemStack;
     options?: ShulkerReadOptions;
 }): Promise<(ItemStack | undefined)[] | undefined> => {
+    const contents = isShulkerBox(shulkerStack.typeId) ? readItemInventory(shulkerStack) : undefined;
+    if (contents) {
+        notifySafely(options.onEvent, { kind: "read", detail: `occupied=${contents.filter(Boolean).length}` });
+        return contents;
+    }
     return withDispensedShulker({
         player,
         shulkerStack,
@@ -169,7 +243,7 @@ export const readShulkerStacks = async ({
                 emit({ kind: "error", detail: "placed shulker has no readable container" });
                 return undefined;
             }
-            const contents = Array.from({ length: Math.min(SHULKER_SIZE, container.size) }, (_unused, index) => container.getItem(index));
+            const contents = slotsOf(container);
             emit({ kind: "read", detail: `occupied=${contents.filter(Boolean).length}` });
             return contents;
         },
@@ -177,14 +251,15 @@ export const readShulkerStacks = async ({
 };
 
 /**
- * Makes a shulker box item holding `contents`, within the call: a shulker box of the same type is
- * placed high above the player, filled, turned back into an item and removed, all in one tick. The
- * item keeps `shulkerStack`'s name, lore, dynamic properties, lock, keep-on-death and where it can be
- * placed and what it can break; `shulkerStack` itself is not changed. Never throws: failures report through `onEvent`.
+ * Makes a shulker box item holding `contents`, within the call: the item goes through its own inventory
+ * component when the engine exposes one; otherwise a shulker box of the same type is placed high above
+ * the player, filled, turned back into an item and removed, all in one tick. The item keeps
+ * `shulkerStack`'s name, lore, dynamic properties, lock, keep-on-death and where it can be placed and
+ * what it can break; `shulkerStack` itself is not changed. Never throws: failures report through `onEvent`.
  *
- * @param target `player`, above whom the shulker is placed; `shulkerStack`, the shulker box item to
- * fill, what it holds now replaced; `contents`, up to 27 items, `null` for an empty slot; and
- * `onEvent`, the step observer.
+ * @param target `player`, above whom the shulker is placed when the item has no writable component;
+ * `shulkerStack`, the shulker box item to fill, what it holds now replaced; `contents`, up to 27
+ * items, `null` for an empty slot; and `onEvent`, the step observer.
  * @returns The new item and what it could not hold, or `null` when it could not be made.
  * @example
  * const result = writeShulkerContents({ player, shulkerStack: emptyShulker, contents: [{ typeId: "minecraft:diamond", amount: 3 }] });

@@ -2,6 +2,30 @@
 
 Every public release, newest first. Breaking changes are listed under their own heading.
 
+## 1.0.0-beta.6 - 2026-12-11
+
+The shared packs are now version `1.0.3`: they add two entities, `containerui:virtual_storage` and
+`containerui:database_storage`. Install the new packs with this release.
+
+### Added
+
+- **Virtual containers.** `VirtualFormData` and `openVirtualContainer` draw menus on the engine's
+  `VirtualContainer` with no menu entity, no seat and no inventory key. The virtual build needs the
+  `@minecraft/server` beta API. See
+  [Virtual containers](documentation/guides/virtual-containers.md).
+- **Virtual blocks.** `registerVirtualBlock` and `openVirtualBlock` open a block's own inventory in a
+  virtual window; `registerVirtualEntityBlock` gives a block a second storage of up to 126 slots,
+  kept in a `containerui:virtual_storage` entity.
+- **Item database.** `ItemDatabase` stores item stacks under keys as world structures, for banks,
+  mail and auctions, and opens a key as a `SlotStorage` in a window. See
+  [Item database](documentation/guides/item-database.md).
+- **Translations.** The flat glass blocks are named in 29 languages.
+
+### Changed
+
+- Since Minecraft 26.70, shulker box items are written through their own inventory component, as they
+  were already read: no block is placed in the world.
+
 ## 1.0.0-beta.5 - 2026-10-18
 
 The shared packs are unchanged and stay at version `1.0.2`.

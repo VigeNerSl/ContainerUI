@@ -176,6 +176,14 @@ export const HELD_CLOSE_RETRY_TICKS = 100;
 
 /** Entity holding a block container's inventory. */
 export const STORAGE_ENTITY_TYPE_ID = `${NAMESPACE}:block_storage`;
+/** Entity holding a virtual block's second storage. */
+export const VIRTUAL_STORAGE_ENTITY_TYPE_ID = `${NAMESPACE}:virtual_storage`;
+/** Largest inventory a virtual block's second storage holds. */
+export const VIRTUAL_STORAGE_SIZE = 126;
+/** Entity whose saved inventory is an item database's storage. */
+export const DATABASE_STORAGE_ENTITY_TYPE_ID = `${NAMESPACE}:database_storage`;
+/** Slots an item database's storage holds. */
+export const DATABASE_STORAGE_SIZE = 256;
 /** Dynamic property binding a storage entity to its block position. */
 export const BLOCK_KEY_PROPERTY = `${NAMESPACE}:block_key`;
 /** Dynamic property naming the registered component that owns a storage entity. */

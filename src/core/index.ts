@@ -29,7 +29,7 @@
  * @packageDocumentation
  */
 
-// ── Reactivity ──────────────────────────────────────────────────────────────
+/** Reactivity */
 export {
     signal,
     readonlySignal,
@@ -52,10 +52,10 @@ export {
 } from "./reactive/index.js";
 export { effect, batch, flushSync } from "./runtime/effects.js";
 
-// ── Logging ─────────────────────────────────────────────────────────────────
+/** Logging */
 export { setLogger, consoleLogger, type Logger, type LogRecord, type LogLevel, type LogSource } from "./logging/logger.js";
 
-// ── Scheduling ──────────────────────────────────────────────────────────────
+/** Scheduling */
 export {
     Scheduler,
     createMicrotaskSchedulerHost,
@@ -68,7 +68,7 @@ export {
 
 export { configureRuntime, getRuntimeScheduler, hasRuntimeScheduler, setRuntimeScheduler, resetRuntime } from "./runtime/context.js";
 
-// ── Elements & JSX ──────────────────────────────────────────────────────────
+/** Elements & JSX */
 export {
     h,
     createElement,
@@ -94,7 +94,7 @@ export {
     type ItemSource,
 } from "./runtime/element.js";
 
-// ── Hooks ───────────────────────────────────────────────────────────────────
+/** Hooks */
 export {
     useState,
     useSignal,
@@ -109,7 +109,7 @@ export {
 } from "./hooks/hooks.js";
 export { useTicker, useReveal, useTween, type Ticker, type TweenOptions } from "./hooks/animationHooks.js";
 
-// ── Time & animation ────────────────────────────────────────────────────────
+/** Time & animation */
 export {
     configureTimeSource,
     getTimeSource,
@@ -129,17 +129,17 @@ export {
     type RevealState,
 } from "./hooks/reveal.js";
 
-// ── Error boundaries ────────────────────────────────────────────────────────
+/** Error boundaries */
 export { ErrorBoundary, type ErrorBoundaryProps, type RenderFailure } from "./components/errorBoundary.js";
 
-// ── Layers and modals ───────────────────────────────────────────────────────
+/** Layers and modals */
 export { Layer, Modal, type ModalProps } from "./components/layers.js";
 export { Confirm, type ConfirmButton, type ConfirmProps, type Watched } from "./components/confirm.js";
 
-// ── Suspense ────────────────────────────────────────────────────────────────
+/** Suspense */
 export { Suspense, useResource, type Resource, type SuspenseProps } from "./components/suspense.js";
 
-// ── Context ─────────────────────────────────────────────────────────────────
+/** Context */
 export {
     createContext,
     provideContext,
@@ -149,7 +149,7 @@ export {
     type Context,
 } from "./hooks/componentContext.js";
 
-// ── Fluent authoring ────────────────────────────────────────────────────────
+/** Fluent authoring */
 export {
     ContainerFormBuilder,
     type InputOptions,
@@ -157,13 +157,13 @@ export {
     type StorageOptions,
 } from "./components/containerForm.js";
 
-// ── Storage mirroring ───────────────────────────────────────────────────────
+/** Storage mirroring */
 export { createMemoryStorage, type SlotStorage, type MemoryStorage } from "./storage/slotStorage.js";
 export { StorageSlots, type StorageSlotsProps } from "./components/storageSlots.js";
 export { StorageView, type StorageViewProps } from "./components/storageView.js";
 export type { StorageRangeProps } from "./components/storageRange.js";
 
-// ── Persistence ─────────────────────────────────────────────────────────────
+/** Persistence */
 export {
     ChunkedStore,
     JsonStore,
@@ -177,7 +177,7 @@ export {
     type JsonMigration,
 } from "./storage/keyValue.js";
 
-// ── Navigation ──────────────────────────────────────────────────────────────
+/** Navigation */
 export {
     createRouter,
     useRouter,
@@ -191,7 +191,7 @@ export {
     type RoutesProps,
 } from "./components/router.js";
 
-// ── Lists, quantities and outside state ─────────────────────────────────────
+/** Lists, quantities and outside state */
 export {
     usePagination,
     PagedList,
@@ -204,7 +204,7 @@ export {
 export { QuantityPicker, type QuantityPickerProps, type QuantityStep } from "./components/quantityPicker.js";
 export { useExternal, type ExternalOptions, type ExternalSubscribe } from "./hooks/externalStore.js";
 
-// ── Layout helpers ──────────────────────────────────────────────────────────
+/** Layout helpers */
 export {
     LayoutFrame,
     SURFACE_WIDTH,
@@ -217,7 +217,7 @@ export {
     type RectOptions,
 } from "./runtime/layout.js";
 
-// ── Rendering ───────────────────────────────────────────────────────────────
+/** Rendering */
 export { mount, type App, type MountOptions, type Diagnostic } from "./runtime/app.js";
 export {
     runRenderPass,
@@ -229,7 +229,7 @@ export {
     type RenderPassResult,
 } from "./runtime/renderer.js";
 
-// ── Host boundary ───────────────────────────────────────────────────────────
+/** Host boundary */
 export {
     areItemsEqual,
     areEnchantmentsEqual,
@@ -248,4 +248,4 @@ export {
 export { createTestHost, type TestHost, type TestHostOptions, type WriteRecord } from "./host/testHost.js";
 
 /** The library version. */
-export const VERSION = "1.0.0-beta.5";
+export const VERSION = "1.0.0-beta.6";

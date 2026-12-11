@@ -101,22 +101,29 @@ export const Potions = {
 
 /** Subscribers by `after:<event>` and `before:<event>`. Every event exists; none fires by itself. */
 export const __subscribers = new Map();
+
+/** Event keys a test hides, as `after:<event>` or `before:<event>`. */
+export const __missingEvents = new Set();
+
 const events = (kind) =>
     new Proxy({}, {
-        get: (target, name) => ({
-            // The game refuses a second argument, even undefined, on signals without options.
-            subscribe: (...args) => {
-                if (args.length !== 1) throw new TypeError(`Incorrect number of arguments to function. Expected 1, received ${args.length}`);
-                const [callback] = args;
-                const key = kind + ":" + String(name);
-                __subscribers.set(key, [...(__subscribers.get(key) ?? []), callback]);
-                return callback;
-            },
-            unsubscribe: (callback) => {
-                const key = kind + ":" + String(name);
-                __subscribers.set(key, (__subscribers.get(key) ?? []).filter((known) => known !== callback));
-            },
-        }),
+        get: (target, name) => {
+            if (__missingEvents.has(kind + ":" + String(name))) return undefined;
+            return {
+                // The game refuses a second argument, even undefined, on signals without options.
+                subscribe: (...args) => {
+                    if (args.length !== 1) throw new TypeError(`Incorrect number of arguments to function. Expected 1, received ${args.length}`);
+                    const [callback] = args;
+                    const key = kind + ":" + String(name);
+                    __subscribers.set(key, [...(__subscribers.get(key) ?? []), callback]);
+                    return callback;
+                },
+                unsubscribe: (callback) => {
+                    const key = kind + ":" + String(name);
+                    __subscribers.set(key, (__subscribers.get(key) ?? []).filter((known) => known !== callback));
+                },
+            };
+        },
     });
 
 /** Loot tables the stub knows, and what each roll produces. A table's rolls are counted. */

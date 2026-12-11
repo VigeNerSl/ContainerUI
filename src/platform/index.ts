@@ -55,6 +55,8 @@ export type { HeldItemOptions } from "./items/heldItems.js";
 export { shulkerBoxSource, enderChestSource } from "./items/heldSources.js";
 export type { HeldOpenEvent, HeldOpenOptions, HeldReport, HeldSource, HeldWriteResult } from "./items/heldStorage.js";
 export { itemFromLootTable, type LootItemOptions } from "./items/lootItems.js";
+export { ItemDatabase, type ItemDatabaseOptions } from "./database/itemDatabase.js";
+export { DatabaseStorage, type DatabaseStorageOptions } from "./database/databaseStorage.js";
 export { PlayerInventoryStorage, PLAYER_INVENTORY_WATCH_INTERVAL_TICKS } from "./storage/playerStorage.js";
 export { PlayerEnderStorage } from "./storage/enderStorage.js";
 export { EntityInventoryStorage } from "./storage/entityInventoryStorage.js";

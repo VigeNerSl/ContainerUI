@@ -219,6 +219,60 @@ export const checkSurface = async ({ check, load, loadEngine, core, freshRuntime
             viewer.dispose();
         }
 
+        // Cursor events reclaim a rendered copy at once, while the engine has them.
+        {
+            const { __subscribers } = await loadEngine();
+            const { ViewerInventory } = await load("platform/scan/viewerInventory.js");
+            const fire = (name, event) => {
+                for (const callback of __subscribers.get(`after:${name}`) ?? []) callback(event);
+            };
+            const rendered = () => toItemStack({ typeId: "minecraft:emerald", name: "Buy" }, { isUiOwned: true });
+
+            playerInventory.slots.fill(undefined);
+            const viewer = new ViewerInventory(player, { onError: () => undefined, onTrace: () => undefined });
+
+            cursor.item = rendered();
+            fire("playerCursorItemGrab", { player, item: cursor.item });
+            check("a cursor grab of a rendered item is reclaimed at once", cursor.item === undefined, JSON.stringify(cursor.item?.typeId));
+            viewer.beginPass();
+            check("and the next scan still sees the grabbed copy", viewer.probeCursor()?.typeId === "minecraft:emerald");
+            check("so its take can still resolve", viewer.reclaimCursor() === 1);
+            viewer.endPass();
+
+            cursor.item = rendered();
+            fire("playerCursorItemRelease", { player, item: cursor.item });
+            check("a cursor release of a rendered item is reclaimed too", cursor.item === undefined);
+
+            viewer.dispose();
+            cursor.item = rendered();
+            fire("playerCursorItemGrab", { player, item: cursor.item });
+            check("closing the menu unsubscribes from cursor events", cursor.item !== undefined);
+            cursor.item = undefined;
+        }
+
+        // Without the cursor events nothing is reclaimed early; the scan still sweeps later.
+        {
+            const { __missingEvents } = await loadEngine();
+            const { ViewerInventory } = await load("platform/scan/viewerInventory.js");
+            __missingEvents.add("after:playerCursorItemGrab");
+            __missingEvents.add("after:playerCursorItemRelease");
+            try {
+                playerInventory.slots.fill(undefined);
+                const viewer = new ViewerInventory(player, { onError: () => undefined, onTrace: () => undefined });
+                const item = toItemStack({ typeId: "minecraft:emerald", name: "Buy" }, { isUiOwned: true });
+                cursor.item = item;
+                const { __subscribers } = await loadEngine();
+                for (const callback of __subscribers.get("after:playerCursorItemGrab") ?? []) callback({ player, item });
+                check("without the cursor events a rendered copy stays until the scan", cursor.item === item, JSON.stringify(cursor.item?.typeId));
+                check("and the scan reads it from the cursor", viewer.probeCursor()?.typeId === "minecraft:emerald");
+                viewer.dispose();
+            } finally {
+                __missingEvents.delete("after:playerCursorItemGrab");
+                __missingEvents.delete("after:playerCursorItemRelease");
+                cursor.item = undefined;
+            }
+        }
+
         /** A menu entity and a viewer over fresh containers, reusing the entity and player above. */
         const menuWorld = ({ entityId, playerId }) => {
             const menu = makeContainer(27);

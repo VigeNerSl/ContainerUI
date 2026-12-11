@@ -72,6 +72,61 @@ export const checkShulkerRead = async ({ check, load, loadEngine }) => {
             check("so the column is free again", !kindsOf(events).includes("column-busy") && kindsOf(events).includes("read"), kindsOf(events).join(","));
         }
 
+        // On beta a shulker box item exposes its own inventory: read it without placing a block.
+        {
+            const slots = [new ItemStack("minecraft:diamond", 3), undefined, new ItemStack("minecraft:paper", 2)];
+            const container = { size: 27, getItem: (index) => slots[index]?.clone() };
+            const shulkerItem = {
+                typeId: "minecraft:red_shulker_box",
+                getComponent: (id) => (id === "minecraft:inventory" ? { container } : undefined),
+            };
+            const playerWithoutBlocks = {
+                location: { x: 0.5, y: 64, z: 0.5 },
+                get dimension() {
+                    throw new Error("a fast read never places a block");
+                },
+            };
+            const events = [];
+            const contents = await readShulkerContents(playerWithoutBlocks, shulkerItem, { onEvent: (event) => events.push(event) });
+            check(
+                "a shulker box item's own inventory is read without placing a block",
+                contents[0]?.typeId === "minecraft:diamond" && contents[0]?.amount === 3 && contents[2]?.typeId === "minecraft:paper",
+                JSON.stringify(contents.map((item) => item && `${item.typeId}x${item.amount}`)),
+            );
+            check("the fast read reports only a read step", JSON.stringify(kindsOf(events)) === JSON.stringify(["read"]), kindsOf(events).join(","));
+        }
+
+        // Without the component, or when its container throws, the dispenser path is unchanged.
+        {
+            const scene = makeScene();
+            const absentEvents = [];
+            await readShulkerContents(playerAt(scene, 10), new ItemStack("minecraft:red_shulker_box"), { onEvent: (event) => absentEvents.push(event) });
+            check(
+                "without the item inventory component the dispenser path still reads",
+                kindsOf(absentEvents).includes("start") && kindsOf(absentEvents).includes("read") && !kindsOf(absentEvents).includes("error"),
+                kindsOf(absentEvents).join(","),
+            );
+        }
+        {
+            const scene = makeScene();
+            const throwingEvents = [];
+            const throwingShulker = {
+                typeId: "minecraft:red_shulker_box",
+                clone: () => new ItemStack("minecraft:red_shulker_box"),
+                getComponent: () => ({
+                    get container() {
+                        throw new Error("InvalidContainerError");
+                    },
+                }),
+            };
+            await readShulkerContents(playerAt(scene, 10), throwingShulker, { onEvent: (event) => throwingEvents.push(event) });
+            check(
+                "a container that throws falls back to the dispenser path",
+                kindsOf(throwingEvents).includes("start") && kindsOf(throwingEvents).includes("read"),
+                kindsOf(throwingEvents).join(","),
+            );
+        }
+
         // The chunk unloads mid-read: the dispenser and the redstone block are still there afterwards.
         {
             const scene = makeScene();

@@ -107,10 +107,11 @@ export const resumeEnderChest: HeldResume = ({ player, stacks }) => {
 };
 
 /**
- * The shulker box in the player's selected slot. Its contents are read through a dispensed copy, which
- * takes about 0.4 s; the shulker box itself stays in the hand with everything in it, locked in its slot
- * while open, and every change the player makes is written into it in the tick it happens. A shulker
- * box the player put inside goes back to them: a shulker box holds none.
+ * The shulker box in the player's selected slot. Its contents are read through its own inventory
+ * component when the engine exposes one, else through a dispensed copy, which takes about 0.4 s; the
+ * shulker box itself stays in the hand with everything in it, locked in its slot while open, and every
+ * change the player makes is written into it in the tick it happens. A shulker box the player put
+ * inside goes back to them: a shulker box holds none.
  *
  * @returns A source for one open.
  * @example

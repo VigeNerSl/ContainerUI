@@ -4,7 +4,8 @@ import { system, type Player } from "@minecraft/server";
 import { mount, type App, type Child, type Diagnostic } from "../../core/index.js";
 import { MOUNT_MAX_SPAWN_ATTEMPTS, MOUNT_MAX_WAIT_TICKS } from "../constants.js";
 import { runMountSequence, type MountEvent } from "./mountSequence.js";
-import { installBedrockRuntime, logDiagnostic } from "./runtimeInstall.js";
+import { installBedrockRuntime } from "./runtimeInstall.js";
+import { logDiagnostic } from "../coreRuntime.js";
 import { BedrockSurface, type BedrockSurfaceOptions } from "./surface.js";
 
 export { installBedrockRuntime };

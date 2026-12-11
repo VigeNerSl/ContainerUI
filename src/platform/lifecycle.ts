@@ -12,7 +12,7 @@ const teardowns: (() => void)[] = [];
 const reinstallers = new Set<() => void>();
 
 /**
- * Registers an install step that the next {@link installBedrockRuntime} after an uninstall repeats.
+ * Registers an install step that the next `installCoreRuntime` after an uninstall repeats.
  *
  * @internal
  */

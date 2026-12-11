@@ -429,7 +429,11 @@ export const toItemStack = (view: ItemView | null, options: ToItemStackOptions =
     const stack = describedStack(view);
 
     // Lore goes last: the fallback marker may have to be added to it.
-    const lore = fitLore(view.lore ?? [], stack.typeId);
+    const requested = view.amount ?? 1;
+    const described = view.lore ?? [];
+    // `setItem` clamps the stack to its limit, so the last lore line keeps the requested count.
+    const noted = requested > stack.maxAmount ? [...described.slice(0, MAX_LORE_LINES - 1), `×${requested}`] : described;
+    const lore = fitLore(noted, stack.typeId);
     if (!applyDynamicMarker(stack)) applyLoreMarker(lore);
     if (lore.length > 0) stack.setLore(lore);
 

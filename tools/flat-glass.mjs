@@ -1,14 +1,16 @@
 /**
  * The flat glass blocks of the shared ContainerUI packs: seventeen blocks (`containerui:flat_glass`
  * and one per dye colour) that a menu slot shows as a seamless tile instead of a cube, with their
- * model, textures and names. The textures are the 16×16 PNGs in `tools/glass-textures/`.
+ * model, textures and names. The textures are the 16×16 PNGs in `tools/glass-textures/`; the English
+ * names are made here and the translations are the files in `tools/glass-names/`.
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { writeJsonOutput, writeOutput } from "./files.mjs";
 
 const NAMESPACE = "containerui";
 const GEOMETRY = "geometry.containerui_flat";
+const TRANSLATIONS = new URL("./glass-names/", import.meta.url);
 
 const COLORS = [
     "white",
@@ -98,7 +100,11 @@ export const writeFlatGlass = ({ root }) => {
             contents: readFileSync(new URL(`./glass-textures/${name}.png`, import.meta.url)),
         });
     }
-    write("RP/texts/languages.json", ["en_US"]);
+    const translations = readdirSync(TRANSLATIONS).sort();
+    write("RP/texts/languages.json", ["en_US", ...translations.map((file) => file.replace(".lang", ""))]);
+    for (const file of translations) {
+        writeOutput({ root, relativePath: `RP/texts/${file}`, contents: readFileSync(new URL(file, TRANSLATIONS)) });
+    }
     writeOutput({
         root,
         relativePath: "RP/texts/en_US.lang",

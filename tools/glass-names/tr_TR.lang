@@ -1,0 +1,17 @@
+tile.containerui:flat_glass.name=Düz cam
+tile.containerui:flat_glass_white.name=beyaz Düz cam
+tile.containerui:flat_glass_orange.name=turuncu Düz cam
+tile.containerui:flat_glass_magenta.name=eflatun Düz cam
+tile.containerui:flat_glass_light_blue.name=açık mavi Düz cam
+tile.containerui:flat_glass_yellow.name=sarı Düz cam
+tile.containerui:flat_glass_lime.name=açık yeşil Düz cam
+tile.containerui:flat_glass_pink.name=pembe Düz cam
+tile.containerui:flat_glass_gray.name=gri Düz cam
+tile.containerui:flat_glass_light_gray.name=açık gri Düz cam
+tile.containerui:flat_glass_cyan.name=camgöbeği Düz cam
+tile.containerui:flat_glass_purple.name=mor Düz cam
+tile.containerui:flat_glass_blue.name=mavi Düz cam
+tile.containerui:flat_glass_brown.name=kahverengi Düz cam
+tile.containerui:flat_glass_green.name=yeşil Düz cam
+tile.containerui:flat_glass_red.name=kırmızı Düz cam
+tile.containerui:flat_glass_black.name=siyah Düz cam

@@ -1,17 +1,22 @@
 /**
- * Generates the shared ContainerUI packs: a behaviour pack with the surface and storage entities,
- * and a resource pack with the JSON UI that picks a grid by title prefix. Neither holds a script.
- * A world installs them once, and every add-on that bundles the library depends on them by the
- * UUIDs below, which never change. Sizes and prefixes come from the compiled runtime, so the packs
- * follow `SUPPORTED_SIZES`, and the pack version follows `package.json`.
+ * Generates the shared ContainerUI packs for one build: a behaviour pack and a resource pack. The
+ * Entity and Full builds carry the surface and storage entities; the Virtual and Full builds also
+ * carry the virtual storage entity. Every build carries the flat glass. The resource pack is the
+ * chest and touch layouts for Entity and Full, the virtual container screen for Virtual and Full,
+ * and the flat glass textures for every build. Neither pack
+ * holds a script. A world installs one build once, and every add-on that bundles the library depends
+ * on the same UUIDs below, which never change. Sizes and prefixes come from the compiled runtime, so
+ * the packs follow `SUPPORTED_SIZES`, and the pack version follows `package.json`.
  *
- * Usage: node tools/generate-pack.mjs [outputRoot]
+ * Usage: node tools/generate-pack.mjs [outputRoot] [--variant=full|entity|virtual]
  *
  * Environment: CUI_MIN_ENGINE and CUI_FORMAT_VERSION override the engine and entity schema
  * versions.
  */
 
 import {
+    DATABASE_STORAGE_ENTITY_TYPE_ID,
+    DATABASE_STORAGE_SIZE,
     HELD_STORAGE_ENTITY_TYPE_ID,
     SIZE_TITLE_PREFIX,
     STORAGE_ENTITY_TYPE_ID,
@@ -21,6 +26,8 @@ import {
     SURFACE_NO_SEAT_EVENT,
     SURFACE_SEAT_GROUP,
     SURFACE_ENTITY_TYPE_ID,
+    VIRTUAL_STORAGE_ENTITY_TYPE_ID,
+    VIRTUAL_STORAGE_SIZE,
     containerGroupFor,
     openEventFor,
 } from "../dist/platform/constants.js";
@@ -28,13 +35,23 @@ import { readFileSync } from "node:fs";
 import { writeJsonOutput, writeOutput } from "./files.mjs";
 import { FLAT_GLASS_COUNT, writeFlatGlass } from "./flat-glass.mjs";
 import { COPYRIGHT, PACK_VERSION, REPOSITORY_URL, buildManifest } from "./pack-manifest.mjs";
+import { DEFAULT_VARIANT, VARIANTS } from "./variants.mjs";
 
-const OUTPUT_ROOT = process.argv[2] ?? "pack";
+const ARGS = process.argv.slice(2);
+const OUTPUT_ROOT = ARGS.find((argument) => !argument.startsWith("--")) ?? "pack";
+const VARIANT_KEY = ARGS.find((argument) => argument.startsWith("--variant="))?.slice("--variant=".length) ?? DEFAULT_VARIANT;
+const variant = VARIANTS[VARIANT_KEY];
+if (!variant) {
+    console.error(`  unknown variant "${VARIANT_KEY}"; use one of ${Object.keys(VARIANTS).join(", ")}.`);
+    process.exit(1);
+}
 
 /** Screen height per size, below the size at which a scrolling grid takes over. */
 const SCREEN_HEIGHTS = { 1: 130, 5: 130, 9: 130, 18: 150, 27: 166, 36: 184, 45: 202, 54: 222 };
 const SCROLLING_HEIGHT = 222;
 const SCROLL_FROM_SIZE = 63;
+/** Largest size a `VirtualContainer` surface accepts; the chest screen's scrolling sizes are not open to it. */
+const VIRTUAL_CONTAINER_MAX_SIZE = 54;
 
 const GRID_COLUMNS = 9;
 const SLOT_PIXELS = 18;
@@ -55,13 +72,11 @@ const write = (relativePath, value) => writeJsonOutput({ root: OUTPUT_ROOT, rela
 const PACK_ICON = readFileSync(new URL("../assets/avatar.png", import.meta.url));
 const LICENSE_TEXT = readFileSync(new URL("../LICENSE", import.meta.url));
 const REPOSITORY_LABEL = REPOSITORY_URL.replace(/^https:\/\//, "");
-const BEHAVIOUR_DESCRIPTION = "§7Shared by every add-on built on ContainerUI: the menu and storage entities and the flat glass blocks. No scripts.";
-const RESOURCE_DESCRIPTION = "§7Shared by every add-on built on ContainerUI: the container screen layouts, hover text on touch and the flat glass textures.";
 // The pack version, not the library's: add-ons built on different library versions share these packs,
 // and a release that leaves them alone must build them byte for byte the same.
 const SETTINGS_TEXT = [
     `§aContainerUI packs §f${PACK_VERSION.join(".")}`,
-    "§7The menu and storage entities, the screen layouts and the flat glass blocks every ContainerUI add-on shares.",
+    variant.settingsSummary,
     "",
     `§7GitHub: ${REPOSITORY_LABEL}`,
     "",
@@ -189,6 +204,75 @@ const buildStorageEntity = () =>
     });
 
 /**
+ * A virtual block's second storage: one inventory of up to `VIRTUAL_STORAGE_SIZE` slots, kept by a
+ * point-sized entity at the block centre, so the player's click reaches the block. It has no
+ * `minecraft:interact`, which would stop the engine opening the inventory, and no component groups:
+ * its size is fixed by the block.
+ */
+const buildVirtualStorageEntity = () => ({
+    format_version: ENTITY_FORMAT_VERSION,
+    "minecraft:entity": {
+        description: {
+            identifier: VIRTUAL_STORAGE_ENTITY_TYPE_ID,
+            is_spawnable: false,
+            is_summonable: true,
+            is_experimental: false,
+        },
+        components: {
+            "minecraft:type_family": { family: ["container_entity", "virtual_storage"] },
+            "minecraft:nameable": { always_show: false, allow_name_tag_renaming: false },
+            "minecraft:collision_box": { width: 0.0, height: 0.0 },
+            "minecraft:physics": { has_gravity: false, has_collision: false },
+            "minecraft:health": { value: 32767, max: 32767 },
+            "minecraft:damage_sensor": {
+                triggers: [{ cause: "all", deals_damage: "no" }],
+            },
+            "minecraft:knockback_resistance": { value: 1 },
+            "minecraft:persistent": {},
+            "minecraft:inventory": {
+                inventory_size: VIRTUAL_STORAGE_SIZE,
+                container_type: "inventory",
+                can_be_siphoned_from: false,
+            },
+        },
+    },
+});
+
+/**
+ * An item database's storage: one inventory of `DATABASE_STORAGE_SIZE` slots, kept by a point-sized
+ * entity at the storage point until its structure is saved. Point-sized and weightless, so nothing
+ * in the world can touch it, and closed to hoppers, since its slots are the saved data.
+ */
+const buildDatabaseStorageEntity = () => ({
+    format_version: ENTITY_FORMAT_VERSION,
+    "minecraft:entity": {
+        description: {
+            identifier: DATABASE_STORAGE_ENTITY_TYPE_ID,
+            is_spawnable: false,
+            is_summonable: true,
+            is_experimental: false,
+        },
+        components: {
+            "minecraft:type_family": { family: ["container_entity", "database_storage"] },
+            "minecraft:nameable": { always_show: false, allow_name_tag_renaming: false },
+            "minecraft:collision_box": { width: 0.0, height: 0.0 },
+            "minecraft:physics": { has_gravity: false, has_collision: false },
+            "minecraft:health": { value: 32767, max: 32767 },
+            "minecraft:damage_sensor": {
+                triggers: [{ cause: "all", deals_damage: "no" }],
+            },
+            "minecraft:knockback_resistance": { value: 1 },
+            "minecraft:persistent": {},
+            "minecraft:inventory": {
+                inventory_size: DATABASE_STORAGE_SIZE,
+                container_type: "inventory",
+                can_be_siphoned_from: false,
+            },
+        },
+    },
+});
+
+/**
  * The entity showing a copy of a storage opened by click: a shulker box, an ender chest or a custom
  * source. Point-sized, for the click starts inside it, in their head; no `minecraft:interact`, so the
  * engine opens its inventory; persistent, so a screen kept for a player who left with it open
@@ -250,6 +334,55 @@ const buildChestScreen = () => {
         small_chest_screen: {
             "$temp_container_title|default": "$container_title",
             modifications,
+        },
+    };
+};
+
+/**
+ * The `virtual_container_screen.json` file: a desktop panel and a title-prefix layout per size a
+ * `VirtualContainer` accepts. It shares `container`'s non-scrolling root panel, and its grid takes the
+ * virtual container's own item template and collection, so rendered copies never reach a chest grid.
+ */
+const buildVirtualContainerScreen = () => {
+    const modifications = SUPPORTED_SIZES.filter((size) => size <= VIRTUAL_CONTAINER_MAX_SIZE).map((size) => {
+        const prefix = SIZE_TITLE_PREFIX[size];
+        if (!prefix) throw new Error(`No title prefix registered for size ${size}.`);
+
+        return {
+            requires: `((('%.6s' * $temp_container_title) = '${prefix}') and $desktop_screen)`,
+            $screen_content: "virtual_container.container_desktop_panel",
+            $screen_bg_content: "common.screen_background",
+            $chest_panel: `container.container_${size}_panel_top_half`,
+            $container_size: size,
+            $root_size: [176, SCREEN_HEIGHTS[size] ?? SCROLLING_HEIGHT],
+            $grid_item_template: "virtual_container.grid_item",
+            $grid_collection_name: "virtual_container_items",
+        };
+    });
+
+    return {
+        namespace: "virtual_container",
+        container_desktop_panel: {
+            type: "panel",
+            controls: [
+                { "container_gamepad_helpers@common.container_gamepad_helpers": {} },
+                {
+                    "selected_item_details_factory@common.selected_item_details_factory": {
+                        control_name: "@virtual_container.selected_item_details",
+                    },
+                },
+                {
+                    "item_lock_notification_factory@common.item_lock_notification_factory": {
+                        control_name: "@common.item_lock_notification",
+                    },
+                },
+                { "root_panel@container.container_root_panel": {} },
+                { "flying_item_renderer@common.flying_item_renderer": { layer: 15 } },
+            ],
+        },
+        virtual_container_screen: {
+            "$temp_container_title|default": "$container_title",
+            modifications: [{ array_name: "variables", operation: "insert_back", value: modifications }],
         },
     };
 };
@@ -317,8 +450,10 @@ const buildContainerNamespace = () => {
             type: "grid",
             anchor_from: "top_left",
             anchor_to: "top_left",
-            grid_item_template: "chest.chest_grid_item",
-            collection_name: "container_items",
+            "$grid_item_template|default": "chest.chest_grid_item",
+            "$grid_collection_name|default": "container_items",
+            grid_item_template: "$grid_item_template",
+            collection_name: "$grid_collection_name",
             grid_dimensions: [columns, rows],
             size: [columns * SLOT_PIXELS, rows * SLOT_PIXELS],
         };
@@ -420,15 +555,16 @@ const buildPocketContainers = () => ({
 });
 
 /**
- * Checks that every `container.*` control the chest screen or the namespace itself names is defined.
+ * Checks that every `container.*` control the generated screens or the namespace itself names is
+ * defined. The lookbehind keeps `virtual_container.*` from counting as a `container.*` reference.
  *
- * @throws {Error} When either file names a `container.*` control that `ui/container.json` does not define.
+ * @throws {Error} When a file names a `container.*` control that `ui/container.json` does not define.
  */
-const assertScreenResolves = ({ chestScreen, containerNamespace }) => {
+const assertScreenResolves = ({ chestScreen, containerNamespace, virtualScreen }) => {
     const defined = new Set(Object.keys(containerNamespace).map((key) => key.split("@")[0]));
-    const files = { "chest_screen.json": chestScreen, "ui/container.json": containerNamespace };
+    const files = { "chest_screen.json": chestScreen, "virtual_container_screen.json": virtualScreen, "ui/container.json": containerNamespace };
     const dangling = Object.entries(files)
-        .flatMap(([file, value]) => [...JSON.stringify(value).matchAll(/container\.(\w+)/g)].map(([reference, name]) => ({ file, reference, name })))
+        .flatMap(([file, value]) => [...JSON.stringify(value).matchAll(/(?<!\w)container\.(\w+)/g)].map(([reference, name]) => ({ file, reference, name })))
         .find(({ name }) => !defined.has(name));
     if (!dangling) return;
     throw new Error(`${dangling.file} names ${dangling.reference}, which ui/container.json does not define.`);
@@ -439,8 +575,8 @@ console.log(`\n  generating pack assets into ${OUTPUT_ROOT}/\n`);
 write(
     "BP/manifest.json",
     buildManifest({
-        name: "§aContainerUI §7BP",
-        description: `${BEHAVIOUR_DESCRIPTION}\n§8${REPOSITORY_LABEL}`,
+        name: `§aContainerUI §7BP${variant.packNameSuffix}`,
+        description: `${variant.behaviourDescription}\n§8${REPOSITORY_LABEL}`,
         uuid: BEHAVIOUR_PACK_UUID,
         moduleUuid: BEHAVIOUR_MODULE_UUID,
         type: "data",
@@ -448,30 +584,38 @@ write(
         settings: [{ type: "label", text: SETTINGS_TEXT }],
     }),
 );
-write("BP/entities/rideable_entity.json", buildSurfaceEntity());
-write("BP/entities/block_storage_entity.json", buildStorageEntity());
-write("BP/entities/held_storage_entity.json", buildHeldStorageEntity());
+if (variant.hasEntities) {
+    write("BP/entities/rideable_entity.json", buildSurfaceEntity());
+    write("BP/entities/block_storage_entity.json", buildStorageEntity());
+    write("BP/entities/held_storage_entity.json", buildHeldStorageEntity());
+}
+if (variant.hasVirtualScreen) write("BP/entities/virtual_storage_entity.json", buildVirtualStorageEntity());
+write("BP/entities/database_storage_entity.json", buildDatabaseStorageEntity());
 
 write(
     "RP/manifest.json",
     buildManifest({
-        name: "§aContainerUI §7RP",
-        description: `${RESOURCE_DESCRIPTION}\n§8${REPOSITORY_LABEL}`,
+        name: `§aContainerUI §7RP${variant.packNameSuffix}`,
+        description: `${variant.resourceDescription}\n§8${REPOSITORY_LABEL}`,
         uuid: RESOURCE_PACK_UUID,
         moduleUuid: RESOURCE_MODULE_UUID,
         type: "resources",
     }),
 );
-const chestScreen = buildChestScreen();
 const containerNamespace = buildContainerNamespace();
-assertScreenResolves({ chestScreen, containerNamespace });
+const chestScreen = variant.hasChestScreen ? buildChestScreen() : null;
+const virtualScreen = variant.hasVirtualScreen ? buildVirtualContainerScreen() : null;
+assertScreenResolves({ chestScreen, containerNamespace, virtualScreen });
 // chest_screen.json, pocket_containers.json and ui_common.json sit at vanilla paths and merge into
 // the vanilla files, so only the new file is listed.
 write("RP/ui/_ui_defs.json", { ui_defs: ["ui/container.json"] });
 write("RP/ui/container.json", containerNamespace);
-write("RP/ui/chest_screen.json", chestScreen);
-write("RP/ui/pocket_containers.json", buildPocketContainers());
-write("RP/ui/ui_common.json", buildCommonTouch());
+if (chestScreen) {
+    write("RP/ui/chest_screen.json", chestScreen);
+    write("RP/ui/pocket_containers.json", buildPocketContainers());
+    write("RP/ui/ui_common.json", buildCommonTouch());
+}
+if (virtualScreen) write("RP/ui/virtual_container_screen.json", virtualScreen);
 writeFlatGlass({ root: OUTPUT_ROOT });
 writeOutput({ root: OUTPUT_ROOT, relativePath: "BP/pack_icon.png", contents: PACK_ICON });
 writeOutput({ root: OUTPUT_ROOT, relativePath: "RP/pack_icon.png", contents: PACK_ICON });

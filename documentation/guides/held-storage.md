@@ -90,8 +90,9 @@ an `afterEvents` signal or a command, as with menus opened by click.
 
 ### `shulkerBoxSource()`
 
-The shulker box in the player's selected slot. Its contents are read through a dispensed copy, as the
-[shulker reader](shulker-reader.md) does, which takes about 0.4 s. The shulker box stays in the hand
+The shulker box in the player's selected slot. Its contents are read as the
+[shulker reader](shulker-reader.md) does: at once since Minecraft 26.70, in about 0.4 s before it.
+The shulker box stays in the hand
 with everything in it, and while the screen is open it is **locked in its slot** (`ItemLockMode.slot`):
 the player cannot move it, drop it, or put it inside itself. Each change rewrites it with the new
 contents; its name, lore, dynamic properties, keep-on-death and where it can be placed stay. A shulker box the player

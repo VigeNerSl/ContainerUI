@@ -11,7 +11,6 @@
 
 import type { Player } from "@minecraft/server";
 import { ContainerFormBuilder } from "../../core/index.js";
-import { log } from "../../core/logging/logger.js";
 import { openContainer, type ContainerSession, type OpenContainerOptions } from "./openContainer.js";
 
 /** `openContainer` options, minus what the builder already holds. */
@@ -22,19 +21,6 @@ export type ContainerFormOpenOptions = Omit<OpenContainerOptions, "size" | "titl
 
 /** A container form that opens on Bedrock. */
 export class ContainerFormData extends ContainerFormBuilder {
-    #onClose: (() => void) | null = null;
-
-    /**
-     * Sets what runs when the form closes, however it closed.
-     *
-     * @param handler Replaces any handler set before.
-     * @returns The builder.
-     */
-    onClose(handler: () => void): this {
-        this.#onClose = handler;
-        return this;
-    }
-
     /**
      * Opens the form for `player`. Changes made to the builder after opening still apply.
      *
@@ -51,16 +37,7 @@ export class ContainerFormData extends ContainerFormBuilder {
             title: title ?? this.resolvedTitle,
         });
 
-        if (this.#onClose) {
-            const handler = this.#onClose;
-            void session.closed.then(() => {
-                try {
-                    handler();
-                } catch (error) {
-                    log({ level: "warn", source: "surface", message: `Form close handler threw: ${String(error)}`, detail: error });
-                }
-            });
-        }
+        this._watchClose(session.closed);
         return session;
     }
 }

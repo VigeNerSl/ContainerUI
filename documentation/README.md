@@ -18,6 +18,8 @@ the library is built; you do not need it to use it.
 | Keep state and react to it | [Reactivity](guides/reactivity.md), [Hooks](guides/hooks.md) |
 | Handle clicks, sounds and slots the player fills | [Interaction](guides/interaction.md) |
 | Show a chest, a block inventory or a player's inventory | [Storage and mirroring](guides/storage-and-mirroring.md), [Block containers](guides/block-containers.md) |
+| Draw a menu or a block inventory without a menu entity | [Virtual containers](guides/virtual-containers.md) |
+| Store items not tied to a block | [Item database](guides/item-database.md) |
 | Save data between sessions | [Persistence](guides/persistence.md) |
 | Build a multi-screen menu | [Navigation](guides/navigation.md) |
 | Show long lists, pick quantities | [Lists and quantities](guides/lists-and-quantities.md) |
@@ -77,6 +79,10 @@ the library is built; you do not need it to use it.
 - [The fluent builder](guides/fluent-builder.md) — `ContainerFormData` and `ContainerFormBuilder`.
 - [Block containers](guides/block-containers.md) — custom blocks with an inventory, opened natively
   or as a menu.
+- [Virtual containers](guides/virtual-containers.md) — menus on the engine's beta `VirtualContainer`
+  with no menu entity, and virtual blocks that open their own inventory or keep up to 126 slots.
+- [Item database](guides/item-database.md) — `ItemDatabase`, keyed item stacks for banks, mail and
+  auctions.
 - [Items](guides/items.md) — `ItemView`, tags, enchantments, durability, potions, block states,
   items only a loot table can build, real items, display copies and the anti-duplication guard.
 - [Flat glass](guides/flat-glass.md) — the seventeen flat glass tiles in the shared packs, for

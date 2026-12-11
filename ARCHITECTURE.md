@@ -21,20 +21,23 @@ src/core/logging/     setLogger: where every channel's output goes
 ──────────────────────────────────────────────────────────────────────
 src/core/host/        HostAdapter ← the only interface between worlds
 ──────────────────────────────────────────────────────────────────────
-src/platform/         surface, scan, block, items, storage, world
+src/platform/         stable backend: surface, scan, block, items, storage, database, world
+src/platform-virtual/ beta backend: menus and blocks on VirtualContainer
 ```
 
-`src/ContainerFormData.ts` joins the two, so a pack imports everything from
-`ContainerUI/ContainerFormData.js`.
+`src/ContainerFormData.ts` joins the core and the stable backend, so a pack imports everything from
+`ContainerUI/ContainerFormData.js`. `src/VirtualFormData.ts` joins the core and the beta backend.
 Off-game code imports `core/index.js`, which never loads `@minecraft/server`.
 
 Nothing above `HostAdapter` imports `@minecraft/server`. That single constraint buys three
 things: the UI layer is unit-testable without the game, platform bugs cannot hide inside
-component logic, and a second backend is a new folder rather than a rewrite.
+component logic, and a second backend is a new folder rather than a rewrite. The virtual backend is
+that second folder.
 
 The boundary is a *checked* invariant, not a convention. `tools/check-layers.mjs` fails
-`npm run check:layers` (part of `npm run verify`) if anything outside `src/platform/` reaches for
-the Minecraft API, or if `src/core/` imports `src/platform/`. The layers are folders of one
+`npm run check:layers` (part of `npm run verify`) if anything outside the two backend folders reaches
+for the Minecraft API, if `src/core/` imports a backend, or if the stable entry reaches the beta one.
+The layers are folders of one
 package, not separate npm packages — see Distribution below for why.
 
 The adapter's contract is deliberately small — read a slot, write a slot, report what the
@@ -512,6 +515,28 @@ stacks and removes the entity. An optional reference-counted poll runs while a m
 notice out-of-band edits and a dead entity; its cost is measured and reported per close, like
 everything else here.
 
+## Virtual containers
+
+The second backend, `src/platform-virtual/`, implements `HostAdapter` over the engine's beta
+`VirtualContainer`: a chest screen with no entity behind it, which the script opens directly. The
+components, hooks and scheduler are the same; only the adapter differs. The engine reports changes and
+closes through events, and an open that the player's device refuses as busy is retried.
+
+The container is never saved, so it may not hold the only copy of a player's item. Buttons and display
+slots work as on the entity surface, but the only player-owned inputs are storage mirrors, whose source
+keeps the real stack. A virtual block mirrors its own block inventory, or the inventory of a storage
+entity when it needs more than 54 slots, with one shared storage per block and one window per viewer.
+
+## Item database
+
+`ItemDatabase` keeps item stacks under keys without serialising them. A key's stacks become the
+inventory of a hidden entity, which is saved as a world structure; a read places the structure, reads
+the inventory and removes the entity in the same tick. A dynamic property names the live structure of a
+key, and a write saves a second structure before switching the property, so a write that fails partway
+leaves the old data readable. Structure names carry a random id per behaviour pack, because structures
+are shared by the whole world while dynamic properties are not. An open key is a `SlotStorage`, so a
+window shows it with the same `StorageSlots` as a block, and its edits are written at most once a tick.
+
 ## Distribution
 
 Bedrock runs each behaviour pack's scripts in its own context. There is no shared global —
@@ -521,7 +546,8 @@ separate add-on that others depend on at runtime. There is no object to hand acr
 A pack has no bundler, the game has no `node_modules`, and it resolves no extensionless paths.
 A pack without a bundler therefore receives the library as a **source tree copied into it**.
 Projects that do bundle install the same tree from npm as the `containerui` package, with `.`
-(everything), `./core` (the platform-free core) and `./jsx-runtime` subpaths. JSX requires that
+(the stable entry), `./virtual` (the beta entry), `./core` (the platform-free core) and
+`./jsx-runtime` subpaths. JSX requires that
 route, since the transform emits an import of `containerui/jsx-runtime` that only a bundler can
 resolve.
 
@@ -531,7 +557,7 @@ Three rules keep the tree loadable, and all three are machine-checked:
   time and by the layer check on the source.
 - The only bare specifiers allowed are `@minecraft/*`, because those are the ones a pack
   manifest can declare. Anything else fails `npm run check:layers`.
-- Only `src/platform/` may use them.
+- Only `src/platform/` and `src/platform-virtual/` may use them.
 
 This is why the library is one tree rather than two npm packages. Split into `@containerui/core`
 and `@containerui/bedrock`, the emitted adapter would contain `import { … } from
@@ -554,6 +580,9 @@ on them by UUID. Scripts cannot be shared between packs, so each add-on still ca
 entities and UI files are the part that can be shared. A world loads the first copy of an entity id
 or a UI file by pack order and skips the rest with a warning, so with a copy in every add-on the
 version in use would be whichever pack is listed first.
+
+A release carries three builds of the tree and the packs, listed in `tools/variants.mjs`: Entity,
+Virtual and Full. They share the pack UUIDs, so a world installs one of them.
 
 `tools/generate-pack.mjs` emits both for every supported size, importing `SUPPORTED_SIZES`
 and `SIZE_TITLE_PREFIX` from the compiled runtime. One array drives the runtime's constants,

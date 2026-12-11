@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { REPOSITORY_URL } from "./pack-manifest.mjs";
 
 /** The entry files of the library, which each start with the banner. */
-export const BANNER_FILES = ["src/ContainerFormData.ts", "src/core/index.ts", "src/jsx-runtime.ts"];
+export const BANNER_FILES = ["src/ContainerFormData.ts", "src/VirtualFormData.ts", "src/core/index.ts", "src/jsx-runtime.ts"];
 
 /** The banner comment for the current `LICENSE`, without a trailing newline. */
 export const licenseBanner = () => {

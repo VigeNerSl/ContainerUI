@@ -19,10 +19,23 @@ Whichever you choose, the world also needs the **shared ContainerUI packs**: an 
 UI files the library renders through, installed once per world and used by every add-on built on
 ContainerUI. They are covered [below](#pack-assets).
 
+## Builds
+
+ContainerUI is released in three builds. The **Entity** build (entry `ContainerFormData.js`, or
+`containerui`) is the stable-API menu and block-container library. The **Virtual** build (entry
+`VirtualFormData.js`, or `containerui/virtual`) draws menus on the engine's beta `VirtualContainer`
+with no menu entity. The **Full** build carries both entries and every pack file. The shared pack
+UUIDs are the same in all three.
+
+A pack that imports `VirtualFormData.js` needs the `@minecraft/server` beta API: declare the module as
+`"beta"` and enable the *Beta APIs* experiment, with Minecraft 1.26.70 or later. The entity entry
+needs neither. See [Virtual containers](../guides/virtual-containers.md).
+
 ## Requirements
 
-- Minecraft Bedrock with Script API module `@minecraft/server` **2.9.0 or later**. The library
-  uses no pre-release (beta) API, so the world does not need the *Beta APIs* experiment.
+- Minecraft Bedrock with Script API module `@minecraft/server` **2.9.0 or later**. The entity entry
+  uses no pre-release (beta) API, so the world does not need the *Beta APIs* experiment; the virtual
+  entry does (see [Builds](#builds)).
 - Your manifest declares `@minecraft/server`. The library does not import `@minecraft/server-ui`;
   declare it only if your own code uses it.
 - A minimum engine version of 1.26.20 in the shared packs' manifests. `CUI_MIN_ENGINE` changes it
@@ -61,21 +74,29 @@ YourBP/
   scripts/
     main.js
     ContainerUI/
-      ContainerFormData.js     ← import everything from here
+      ContainerFormData.js     ← the entity entry: menus and block containers, stable API
+      VirtualFormData.js       ← the virtual entry: the same components on virtual containers, beta
       LICENSE                  ← keep it
       logo/                    ← the ContainerUI logo, three SVG files
       jsx-runtime.js
       core/…
       platform/…
+      platform-virtual/…
 ```
 
-Import from the one entry file:
+Import from the entry of your build:
 
 ```js
 // scripts/main.js
 import { h, installBedrockRuntime, openContainer, useState } from "./ContainerUI/ContainerFormData.js";
 
 installBedrockRuntime();
+```
+
+For a virtual menu, import `VirtualFormData.js` instead:
+
+```js
+import { h, openVirtualContainer, VirtualFormData } from "./ContainerUI/VirtualFormData.js";
 ```
 
 Without a build step you cannot use JSX, because JSX has to be compiled. Write elements with `h()`
@@ -117,11 +138,12 @@ npm install --save-dev @minecraft/server
 }
 ```
 
-The package has three entry points:
+The package has four entry points:
 
 | Import | What it contains |
 | --- | --- |
-| `containerui` | Everything, including the Bedrock adapter. |
+| `containerui` | Everything from the entity build, including the Bedrock adapter. |
+| `containerui/virtual` | The virtual build (beta): `VirtualFormData` and the virtual-container API. |
 | `containerui/core` | The platform-free core only. Loads without the game; use it in tests. |
 | `containerui/jsx-runtime` | The JSX runtime. The compiler imports it; you do not. |
 
@@ -204,7 +226,8 @@ The UUIDs of the shared packs never change:
 The pack version is counted apart from the library's and goes up whenever a release changes the packs:
 `1.0.0-beta.1` shipped pack `1.0.0`, `1.0.0-beta.2` raised it to `1.0.1`, which `1.0.0-beta.3`
 keeps, and `1.0.0-beta.4` raises it to `1.0.2` for the entity behind storages opened by click,
-which `1.0.0-beta.5` keeps. A game keeps a pack it has downloaded or imported under its UUID and
+which `1.0.0-beta.5` keeps; `1.0.0-beta.6` raises it to `1.0.3` for the virtual storage and database
+storage entities. A game keeps a pack it has downloaded or imported under its UUID and
 version, so a newer pack replaces the old copy only when its version is higher. Your add-on still carries the library's scripts
 itself, since scripts cannot be shared between packs; only the entities and layouts are shared. Every
 pack's scripts run in a context of their own, so any number of add-ons can carry the library side by

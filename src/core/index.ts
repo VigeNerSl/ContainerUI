@@ -153,6 +153,7 @@ export {
 export {
     ContainerFormBuilder,
     type InputOptions,
+    type ButtonOptions,
     type Area,
     type StorageOptions,
 } from "./components/containerForm.js";
@@ -239,13 +240,14 @@ export {
     type HostAdapter,
     type HostInteraction,
     type InteractionKind,
+    type SlotAction,
     type CloseReason,
     type ItemView,
     type ItemEnchantment,
     type ItemPotion,
 } from "./host/host.js";
 
-export { createTestHost, type TestHost, type TestHostOptions, type WriteRecord } from "./host/testHost.js";
+export { createTestHost, type TestHost, type TestHostOptions, type WriteRecord, type GestureSimulation } from "./host/testHost.js";
 
 /** The library version. */
-export const VERSION = "1.0.0-beta.7";
+export const VERSION = "1.0.0-beta.8";

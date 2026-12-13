@@ -40,6 +40,24 @@
 export * from "./core/index.js";
 export * from "./platform-virtual/index.js";
 
+export {
+    installHeldItem,
+    openHeldStorage,
+    registerHeldSource,
+    shulkerBoxSource,
+    enderChestSource,
+    type VirtualHeldStorageOptions,
+    type HeldItemOptions,
+    type HeldKind,
+    type HeldRelease,
+    type HeldResume,
+    type HeldOpenEvent,
+    type HeldOpenOptions,
+    type HeldReport,
+    type HeldSource,
+    type HeldWriteResult,
+} from "./platform-virtual/heldStorage.js";
+
 export { uninstallBedrockRuntime } from "./platform/lifecycle.js";
 export { installCoreRuntime } from "./platform/coreRuntime.js";
 export { ItemDatabase, type ItemDatabaseOptions } from "./platform/database/itemDatabase.js";

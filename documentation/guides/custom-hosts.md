@@ -10,7 +10,7 @@ your own: a debugging view, a web preview of your menus, another game's inventor
 ```ts
 interface HostAdapter {
     readonly slotCount: number;
-    writeSlot(index: number, item: ItemView | null): void;
+    writeSlot(index: number, item: ItemView | null): boolean | void;
     readSlot(index: number): ItemView | null;
     onInteraction(handler: (interaction: HostInteraction) => void): Dispose;
     onClose(handler: (reason: CloseReason) => void): Dispose;
@@ -27,7 +27,7 @@ interface HostAdapter {
 | Member | Contract |
 | --- | --- |
 | `slotCount` | Fixed for the host's life. |
-| `writeSlot(index, item)` | Make the slot show `item` (`null` clears). May throw; the core reports `write-failed` and does not retry the same item. |
+| `writeSlot(index, item)` | Make the slot show `item` (`null` clears). May throw; the core reports `write-failed` and does not retry the same item. Return `false` to refuse a write (the slot keeps what it holds): the core then does not count it as written. Returning nothing means written. |
 | `readSlot(index)` | The slot's current contents. |
 | `onInteraction(handler)` | Call `handler` for each user action on a slot, **after** the slot has changed. Returns an unsubscribe. |
 | `onClose(handler)` | Call `handler` exactly once when the host closes. Returns an unsubscribe. The core unmounts on close. |
@@ -45,6 +45,8 @@ interface HostInteraction {
     kind: "take" | "place" | "swap";
     previous: ItemView | null; // before the action
     next: ItemView | null;     // after it
+    action?: "click" | "alt" | "drop" | "quickMove"; // the gesture; absent means a click
+    amount?: number;           // items the gesture moved; absent means the slot's amount
 }
 ```
 

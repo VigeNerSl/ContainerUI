@@ -18,6 +18,8 @@ export class ItemStack {
         this._lore = [];
         this._props = new Map();
         this._contents = STORAGE_SLOTS[typeId] ? Array.from({ length: STORAGE_SLOTS[typeId] }, () => null) : undefined;
+        // As in the game, the item data behind a shulker box is not enumerable: no script reads it.
+        Object.defineProperty(this, "shulkerContents", { value: undefined, writable: true, enumerable: false, configurable: true });
     }
     getLore() { return [...this._lore]; }
     getCanPlaceOn() { return [...this._canPlaceOn]; }
@@ -112,7 +114,8 @@ const events = (kind) =>
             return {
                 // The game refuses a second argument, even undefined, on signals without options.
                 subscribe: (...args) => {
-                    if (args.length !== 1) throw new TypeError(`Incorrect number of arguments to function. Expected 1, received ${args.length}`);
+                    const limit = name === "playerButtonInput" ? 2 : 1;
+                    if (args.length < 1 || args.length > limit) throw new TypeError(`Incorrect number of arguments to function. Expected ${limit > 1 ? `1-${limit}` : 1}, received ${args.length}`);
                     const [callback] = args;
                     const key = kind + ":" + String(name);
                     __subscribers.set(key, [...(__subscribers.get(key) ?? []), callback]);
@@ -140,6 +143,9 @@ const LOOT_TABLES = {
 /** World dynamic properties, kept as the engine keeps them: by identifier. */
 const worldProperties = new Map();
 
+/** Whether the stub is in the pack's early execution, where the engine refuses the world. */
+export const __world = { isEarlyExecution: true };
+
 export const world = {
     getDynamicProperty: (identifier) => worldProperties.get(identifier),
     setDynamicProperty: (identifier, value) => {
@@ -149,7 +155,10 @@ export const world = {
     afterEvents: events("after"),
     beforeEvents: events("before"),
     getEntity: () => undefined,
-    getAllPlayers: () => [],
+    getAllPlayers: () => {
+        if (__world.isEarlyExecution) throw new Error("Early execution: the world is not available.");
+        return [];
+    },
     getDimension: () => {
         throw new Error("no dimensions in the stub");
     },
@@ -167,6 +176,7 @@ export const ItemLockMode = { inventory: "inventory", none: "none", slot: "slot"
 
 /** Input buttons and their states, as the engine names them. */
 export const InputButton = { Jump: "Jump", Sneak: "Sneak" };
+export const InputMode = { Gamepad: "Gamepad", KeyboardAndMouse: "KeyboardAndMouse", MotionController: "MotionController", Touch: "Touch" };
 export const ButtonState = { Pressed: "Pressed", Released: "Released" };
 
 export const EquipmentSlot = { Head: "Head", Chest: "Chest", Legs: "Legs", Feet: "Feet", Offhand: "Offhand", Mainhand: "Mainhand", Body: "Body" };
@@ -217,8 +227,12 @@ export const __runs = { deferRuns: false, queue: [] };
 export const system = {
     currentTick: 0,
     run: (callback) => {
-        if (__runs.deferRuns) __runs.queue.push(callback);
-        else callback();
+        const execute = () => {
+            __world.isEarlyExecution = false;
+            callback();
+        };
+        if (__runs.deferRuns) __runs.queue.push(execute);
+        else execute();
         return 0;
     },
     runTimeout: (callback, delay) => {

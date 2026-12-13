@@ -116,9 +116,12 @@ the player can click, but can never take the item.
 | Prop | Type | Meaning |
 | --- | --- | --- |
 | `storage`, `from`, `count`, `index` | | As for `StorageSlots`. |
-| `onSlotClick` | `(storageIndex, item) => void` | Makes every slot a button. Receives the **storage** index and the item as shown. |
+| `onSlotClick` | `(storageIndex, item, event) => void` | Makes every slot a button. Receives the **storage** index, the item as shown and the slot's `SlotEvent`. |
 | `sound` | `string` | Played on click; needs `onSlotClick`. |
 | `decorate` | `(item, storageIndex) => ItemView \| null` | Changes how an item is **shown**, never what is stored. Return `null` to hide the slot. |
+
+Every gesture reaches `onSlotClick`; `event.action` (`"click"`, `"alt"`, `"drop"`, `"quickMove"`) and
+`event.amount` tell them apart.
 
 `decorate` receives a copy without the real stack (`native` is stripped before it is called), so
 nothing it adds can end up on the stored item. The auction pattern follows from that: the storage
@@ -241,8 +244,8 @@ Every entity storage has:
 | `isValid` | Whether its inventory can be read now. |
 | `size` | Slot count (tracked, so a render against a late inventory runs again). |
 | `version` | Bumped on every change. |
-| `get(index)` | The slot's view. The same object until the slot changes; a slot changed behind the storage's back — through a chest's own screen, a dropped item, a command — is read again, watched or not. A failed read returns `null` and is reported once per outage. |
-| `set(index, item)` | Writes the slot. Throws when the entity is gone. **Skipped** when the slot already holds this item: an empty slot written empty, or a slot written back the exact view `get` returned while it still holds that item. |
+| `get(index)` | The slot's view. The same object until the slot changes; a slot changed behind the storage's back — through a chest's own screen, a dropped item, a command — is read again, watched or not. An item that carries contents (a shulker box, a bundle) is read again on every call, so it may be a new object each time. A failed read returns `null` and is reported once per outage. |
+| `set(index, item)` | Writes the slot. Throws when the entity is gone. **Skipped** when the slot already holds this item: an empty slot written empty, or a slot written back the exact view `get` returned while it still holds that item. For a slot holding contents, a write that looks the same is skipped only when the view carries no item data or was handed out for this slot, so a stale view cannot roll the contents back. A look-alike from elsewhere is written. |
 | `notifyExternalChange()` | Tell the storage its inventory changed behind its back: every view is re-read and dependents re-render. |
 | `startWatching(intervalTicks?)` | Start (or join) a timer that notices changes made outside the storage. Reference-counted. |
 | `stopWatching()` | Leave the watch; the timer stops with the last watcher. |

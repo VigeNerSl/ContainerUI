@@ -9,7 +9,7 @@ import { VirtualHost } from "./virtualHost.js";
 import { getVirtualContainerManager, type VirtualContainer } from "./virtualTypes.js";
 
 /** Largest screen a `VirtualContainer` accepts. */
-const VIRTUAL_MAX_SIZE = 54;
+export const VIRTUAL_MAX_SIZE = 54;
 
 /** Ticks to keep retrying an open the engine defers because the player is not ready yet (10 seconds at 1 tick each). */
 const OPEN_MAX_ATTEMPTS = 200;

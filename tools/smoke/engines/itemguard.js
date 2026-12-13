@@ -159,13 +159,13 @@ export const EnchantmentTypes = {
 };
 
 /** An event signal a test fires with `emit`. */
-const signal = () => {
+const signal = (limit = 1) => {
     const handlers = [];
     return {
         handlers,
         // The game refuses a second argument, even undefined, on signals without options.
         subscribe(...args) {
-            if (args.length !== 1) throw new TypeError(`Incorrect number of arguments to function. Expected 1, received ${args.length}`);
+            if (args.length < 1 || args.length > limit) throw new TypeError(`Incorrect number of arguments to function. Expected ${limit > 1 ? `1-${limit}` : 1}, received ${args.length}`);
             handlers.push(args[0]);
             return args[0];
         },
@@ -191,7 +191,7 @@ export const world = {
         blockContainerOpened: signal(),
         blockContainerClosed: signal(),
         entityContainerOpened: signal(),
-        playerButtonInput: signal(),
+        playerButtonInput: signal(2),
     },
     beforeEvents: {
         itemUse: signal(),
@@ -216,6 +216,7 @@ export const system = {
 /** How an item may move, as the engine names it. */
 export const ItemLockMode = { inventory: "inventory", none: "none", slot: "slot" };
 export const InputButton = { Jump: "Jump", Sneak: "Sneak" };
+export const InputMode = { Gamepad: "Gamepad", KeyboardAndMouse: "KeyboardAndMouse", MotionController: "MotionController", Touch: "Touch" };
 export const ButtonState = { Pressed: "Pressed", Released: "Released" };
 
 export const EquipmentSlot = {

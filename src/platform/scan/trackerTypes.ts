@@ -15,6 +15,8 @@ export interface PendingTake {
     name: string;
     /** How many items to reclaim once located. */
     amount: number;
+    /** How many items the slot held before the take; `amount` below it means a partial gesture. */
+    slotAmount: number;
     /** Passes spent waiting. */
     ticksWaiting: number;
     /** Passes its item has been held on the cursor, which pauses the wait for a while. */
@@ -80,6 +82,8 @@ export interface ViewerIO {
     playerSlotCount(): number;
     /** Whether the player's inventory may have changed since the last call. Omit to diff every pass. */
     takePlayerInventoryChange?(): boolean;
+    /** Whether the viewer's last input used a touch screen; a tap is a click, not a quick move. */
+    isTouchInput?(): boolean;
     /** Cheap read of a player slot. */
     probePlayer(index: number): SlotProbe | null;
     /** Full read of a player slot. */

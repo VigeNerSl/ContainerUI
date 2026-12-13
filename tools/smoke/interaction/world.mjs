@@ -12,7 +12,7 @@ export const probeOf = (view) => (view ? { typeId: view.typeId, amount: view.amo
  * `makeWorld` options: `surface` and `player` slots; `writable` input indices; `maxPendingTicks`;
  * `onEmit(state, interaction)`; `changeEvents` to gate the inventory diff on a reported change;
  * `reclaimsCursor` to let the tracker clear a copy from the cursor; `restoreInvalidates` to make
- * a restore end a pending take, as the real surface does.
+ * a restore end a pending take, as the real surface does; `touch` to report a touch screen.
  */
 export const worldFactory = ({ ExpectedSlots, InteractionTracker }) => ({
     surface = [],
@@ -23,6 +23,7 @@ export const worldFactory = ({ ExpectedSlots, InteractionTracker }) => ({
     changeEvents = false,
     reclaimsCursor = false,
     restoreInvalidates = false,
+    touch = false,
 } = {}) => {
     const state = {
         surface: [...surface],
@@ -97,6 +98,7 @@ export const worldFactory = ({ ExpectedSlots, InteractionTracker }) => ({
                   return hasChanged;
               }
             : undefined,
+        isTouchInput: () => touch,
         readPlayer: (index) => {
             state.playerReads++;
             return state.player[index] ?? null;

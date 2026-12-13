@@ -14,9 +14,9 @@ import { inventoryContainerOf } from "../storage/inventoryContainer.js";
 import { ClickWait, keepInHead } from "../surface/clickWait.js";
 import { entityById, playerById } from "../world/entities.js";
 import { notifySafely } from "../observer.js";
-import { addedPart, isUnchanged, signatureOf } from "./heldCompare.js";
 import { canResume, discardCopy, isAwaitingReturn, isPending, markPending, notifyKept, stacksOf } from "./heldRecovery.js";
 import { spillToPlayer } from "./itemSweeps.js";
+import { HeldWriteThrough, type HeldSyncOutcome } from "./heldWriteThrough.js";
 
 /** Reports a step of a source to the observer, for a logger. */
 export type HeldReport = (step: string, detail?: string) => void;
@@ -110,12 +110,11 @@ interface HeldHandle {
 /** `closing`: the screen is shut, and the last change waits for a write the storage took. */
 type SessionState = "reading" | "waiting" | "open" | "closing" | "done";
 
-/** What a pass of the write-through did; `gone` is a copy no longer there to read. */
-type SyncOutcome = "unchanged" | "written" | "retry" | "lost" | "gone";
-
 /** Open sessions, by owner and by entity. */
 const sessionsByPlayerId = new Map<string, HeldHandle>();
 const sessionsByEntityId = new Map<string, HeldHandle>();
+/** Extra key checks for sessions another backend keeps, such as the virtual one. */
+const externalKeyHolders = new Set<(key: string) => boolean>();
 
 /** One storage open by click, from the request to the close. */
 class HeldSession implements HeldHandle {
@@ -125,13 +124,11 @@ class HeldSession implements HeldHandle {
     readonly #clickWait: ClickWait;
     #state: SessionState = "reading";
     #entityId: string | null = null;
-    /** What the storage holds as of the last write, slot by slot, and each non-stackable item's signature. */
-    #written: (ItemStack | undefined)[] = [];
-    #signatures: (string | undefined)[] = [];
     #closeReason = "closed";
     /** Ticks the close has waited for a write the storage refused. */
     #closingTicks = 0;
     #syncRunId: number | null = null;
+    readonly #writeThrough: HeldWriteThrough;
     readonly #report: HeldReport = (step, detail) => this.#emit({ kind: "step", step, ...(detail === undefined ? {} : { detail }) });
 
     /** @throws {RangeError} For a `clickWaitTicks` that is not a positive whole number. */
@@ -140,6 +137,30 @@ class HeldSession implements HeldHandle {
         this.#source = source;
         this.#options = options;
         this.#clickWait = new ClickWait(options.clickWaitTicks ?? CLICK_OPEN_WAIT_TICKS);
+        this.#writeThrough = new HeldWriteThrough({
+            source: this.#source,
+            report: this.#report,
+            ownerOf: () => playerById(this.#playerId),
+            readStacks: () => {
+                const container = this.#screen();
+                return container ? stacksOf(container) : null;
+            },
+            clearScreen: (index) => {
+                const container = this.#screen();
+                if (!container) return;
+                if (index === undefined) container.clearAll();
+                else container.setItem(index, undefined);
+            },
+            giveBack: (owner, stack) => spillToPlayer(owner)(stack),
+            onLostSource: ({ isDeath, error }) => {
+                discardCopy(entityById(this.#entityId));
+                this.#release();
+                this.#forget();
+                this.#emit({ kind: "closed", detail: isDeath ? "reason=died" : `reason=source-lost error=${String(error)}` });
+            },
+            isDeath: () => this.#state === "closing" && this.#closeReason === "died",
+            onRefused: (refused) => this.#emit({ kind: "refused", detail: `slots=${refused.join(",")}` }),
+        });
     }
 
     /** Whether a click by `playerId` may open the entity: only the owner's, and only while it waits for it. */
@@ -190,7 +211,7 @@ class HeldSession implements HeldHandle {
             read.forEach((stack, index) => {
                 if (stack) container.setItem(index, stack);
             });
-            this.#remember(stacksOf(container));
+            this.#writeThrough.remember(stacksOf(container));
         } catch (error) {
             discardCopy(entityById(this.#entityId));
             return this.#abort(`fill-failed error=${String(error)}`);
@@ -294,63 +315,14 @@ class HeldSession implements HeldHandle {
      * @param isClosing The close writes every slot once more when one holds a non-stackable item: data
      * no script reads can differ between two of them.
      */
-    #sync(isClosing: boolean): SyncOutcome {
-        const owner = playerById(this.#playerId);
-        if (!owner) return "retry";
+    #sync(isClosing: boolean): HeldSyncOutcome {
+        return this.#writeThrough.sync({ isClosing });
+    }
+
+    /** The entity's container, or `null` once the entity is gone. */
+    #screen(): Container | null {
         const entity = entityById(this.#entityId);
-        const container = entity ? inventoryContainerOf(entity) : null;
-        // The copy is gone, so the owner cannot change it any more: the storage keeps what was last written.
-        if (!container) return "gone";
-        const stacks = stacksOf(container);
-        const isForced = isClosing && [...stacks, ...this.#written].some((stack) => stack !== undefined && !stack.isStackable);
-        const changed = stacks.flatMap((stack, index) =>
-            !isForced && isUnchanged({ current: stack, written: this.#written[index], signature: this.#signatures[index] }) ? [] : [index],
-        );
-        if (changed.length === 0) return "unchanged";
-        let result: HeldWriteResult | undefined;
-        try {
-            result = this.#source.write({ player: owner, stacks, changed, report: this.#report });
-        } catch (error) {
-            this.#endOnLostSource({ owner, container, stacks, changed, error });
-            return "lost";
-        }
-        if (!result) return "retry";
-        const refused = result.refused ?? [];
-        refused.forEach((index) => {
-            const stack = stacks[index];
-            if (!stack) return;
-            container.setItem(index, undefined);
-            stacks[index] = undefined;
-            spillToPlayer(owner)(stack);
-        });
-        if (refused.length > 0) this.#emit({ kind: "refused", detail: `slots=${refused.join(",")}` });
-        this.#remember(stacks);
-        return "written";
-    }
-
-    /** What the storage now holds, slot by slot. */
-    #remember(stacks: (ItemStack | undefined)[]): void {
-        this.#written = stacks;
-        this.#signatures = stacks.map(signatureOf);
-    }
-
-    /**
-     * The source is gone, and with it what it held as last written: what the owner put in since goes
-     * back to them, the copy is thrown away, and the open ends. On the owner's death that is expected,
-     * as a shulker box falls out with their items, and the open ends as `died`.
-     */
-    #endOnLostSource({ owner, container, stacks, changed, error }: { owner: Player; container: Container; stacks: readonly (ItemStack | undefined)[]; changed: readonly number[]; error: unknown }): void {
-        const isDeath = this.#state === "closing" && this.#closeReason === "died";
-        log({ level: isDeath ? "info" : "warn", source: "storage", message: `held-write-failed kind=${this.#source.kind} error=${String(error)}` });
-        container.clearAll();
-        changed.forEach((index) => {
-            const added = addedPart({ current: stacks[index], written: this.#written[index], signature: this.#signatures[index] });
-            if (added) spillToPlayer(owner)(added);
-        });
-        discardCopy(entityById(this.#entityId));
-        this.#release();
-        this.#forget();
-        this.#emit({ kind: "closed", detail: isDeath ? "reason=died" : `reason=source-lost error=${String(error)}` });
+        return (entity && inventoryContainerOf(entity)) ?? null;
     }
 
     /**
@@ -466,12 +438,27 @@ export const discardHeldStorage = (entity: Entity): boolean => {
 };
 
 /**
+ * Registers a check for opens another backend keeps, so {@link isHeldKeyOpen} sees them without this
+ * module importing that backend.
+ *
+ * @internal Used by the virtual backend.
+ * @returns A function that unregisters it.
+ */
+export const addHeldKeyHolder = (holds: (key: string) => boolean): (() => void) => {
+    externalKeyHolders.add(holds);
+    return () => {
+        externalKeyHolders.delete(holds);
+    };
+};
+
+/**
  * Whether an open not yet ended is the one a source's `key` names: a shulker box marked with a key no
  * open holds is a leftover, free to open again.
  *
  * @internal Used by the shulker box source.
  */
-export const isHeldKeyOpen = (key: string): boolean => [...sessionsByPlayerId.values()].some((session) => session.holdsKey(key));
+export const isHeldKeyOpen = (key: string): boolean =>
+    [...sessionsByPlayerId.values()].some((session) => session.holdsKey(key)) || [...externalKeyHolders].some((holds) => holds(key));
 
 /**
  * The session an entity belongs to, for the world hooks.

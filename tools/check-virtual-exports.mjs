@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 const PLATFORM_ENTRY = "src/platform/index.ts";
 const VIRTUAL_ENTRY = "src/VirtualFormData.ts";
 
-/** Left out on purpose: the entity menu, block containers and held items, which need entities the Virtual packs lack, and internals. */
+/** Left out on purpose: the entity menu and block containers, which need entities the Virtual packs lack, and internals. */
 const NOT_IN_VIRTUAL = [
     "openContainer",
     "installBedrockRuntime",
@@ -30,11 +30,6 @@ const NOT_IN_VIRTUAL = [
     "claimBlockStorageEntity",
     "setBlockContainerLogger",
     "installBlockSneak",
-    "installHeldItem",
-    "openHeldStorage",
-    "registerHeldSource",
-    "shulkerBoxSource",
-    "enderChestSource",
     "NAMESPACE",
     "openEventFor",
     "containerGroupFor",
@@ -83,7 +78,7 @@ const exportedNames = (source, { ignoreTypes }) => {
 const platformSource = readFileSync(PLATFORM_ENTRY, "utf8");
 if (/^export\s+\*/m.test(platformSource)) throw new Error(`${PLATFORM_ENTRY}: list the names, this check cannot see through "export *"`);
 const platformValues = new Set(exportedNames(platformSource, { ignoreTypes: true }));
-const virtualValues = new Set(exportedNames(readFileSync(VIRTUAL_ENTRY, "utf8"), { ignoreTypes: false }));
+const virtualValues = new Set(exportedNames(readFileSync(VIRTUAL_ENTRY, "utf8"), { ignoreTypes: true }));
 const omitted = new Set(NOT_IN_VIRTUAL);
 
 const missing = [...platformValues].filter((name) => !virtualValues.has(name) && !omitted.has(name)).sort();

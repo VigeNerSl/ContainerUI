@@ -1,11 +1,25 @@
 /** An in-memory host for tests: records writes and simulates player actions. */
 
-import { cloneItemView, type CloseReason, type HostAdapter, type HostInteraction, type InteractionKind, type ItemView } from "./host.js";
+import { cloneItemView, type CloseReason, type HostAdapter, type HostInteraction, type InteractionKind, type ItemView, type SlotAction } from "./host.js";
 
 /** One write a {@link TestHost} received. */
 export interface WriteRecord {
     index: number;
     item: ItemView | null;
+}
+
+/** A gesture a {@link TestHost} emits, with the action the tracker worked out. */
+export interface GestureSimulation {
+    /** Slot index. */
+    index: number;
+    /** Defaults to `"take"`. */
+    kind?: InteractionKind;
+    /** What the slot holds after the gesture. Defaults to `null`. */
+    next?: ItemView | null;
+    /** Gesture that moved the item. Absent means a click. */
+    action?: SlotAction;
+    /** How many items the gesture moved. */
+    amount?: number;
 }
 
 /** How {@link createTestHost} builds its host. */
@@ -54,6 +68,13 @@ export interface TestHost extends HostAdapter {
      * @throws {RangeError} For an index outside the host.
      */
     simulateSwap(index: number, item: ItemView): void;
+    /**
+     * Emits a gesture with a chosen action and amount, as the platform tracker would.
+     *
+     * @param gesture The gesture.
+     * @throws {RangeError} For an index outside the host.
+     */
+    simulateGesture(gesture: GestureSimulation): void;
     /** The contents by index. */
     snapshot(): Record<number, ItemView | null>;
     /** Clears the recorded writes, sounds, and the items taken back and given back. */
@@ -90,13 +111,32 @@ export const createTestHost = (options: TestHostOptions = {}): TestHost => {
         }
     };
 
-    const emitInteraction = (index: number, kind: InteractionKind, next: ItemView | null): void => {
+    const emitInteraction = ({
+        index,
+        kind,
+        next,
+        action,
+        amount,
+    }: {
+        index: number;
+        kind: InteractionKind;
+        next: ItemView | null;
+        action?: SlotAction | undefined;
+        amount?: number | undefined;
+    }): void => {
         if (isClosed) return;
         assertIndex(index);
         const previous = contents[index] ?? null;
         // The slot has changed before the runtime hears of it.
         contents[index] = cloneItemView(next);
-        const interaction: HostInteraction = { index, kind, previous, next: contents[index] };
+        const interaction: HostInteraction = {
+            index,
+            kind,
+            previous,
+            next: contents[index],
+            ...(action ? { action } : {}),
+            ...(amount !== undefined ? { amount } : {}),
+        };
         for (const handler of Array.from(interactionHandlers)) handler(interaction);
     };
 
@@ -153,13 +193,16 @@ export const createTestHost = (options: TestHostOptions = {}): TestHost => {
             for (const handler of Array.from(closeHandlers)) handler(reason);
         },
         simulateTake: (index) => {
-            emitInteraction(index, "take", null);
+            emitInteraction({ index, kind: "take", next: null });
         },
         simulatePlace: (index, item) => {
-            emitInteraction(index, "place", item);
+            emitInteraction({ index, kind: "place", next: item });
         },
         simulateSwap: (index, item) => {
-            emitInteraction(index, "swap", item);
+            emitInteraction({ index, kind: "swap", next: item });
+        },
+        simulateGesture: ({ index, kind = "take", next = null, action, amount }) => {
+            emitInteraction({ index, kind, next, action, amount });
         },
         snapshot: () => {
             return Object.fromEntries(contents.map((item, index) => [index, item ?? null]));

@@ -107,7 +107,7 @@ export class BedrockSurface implements HostAdapter {
                 viewer: this.#viewer,
                 container: () => this.#container(),
                 readSlot: (index) => this.readSlot(index),
-                restoreSlot: (index, item) => this.writeSlot(index, this.#written.restorable(index, item)),
+                restoreSlot: (index, item) => this.#writeSlot(index, this.#written.restorable(index, item), true),
                 isPlayerWritable: (index) => this.#playerWritable.has(index),
                 emit: (interaction) => this.#emitInteraction(interaction),
                 isClosed: () => this.#isClosed,
@@ -214,18 +214,25 @@ export class BedrockSurface implements HostAdapter {
     }
 
     /** {@inheritDoc HostAdapter.writeSlot} */
-    writeSlot(index: number, item: ItemView | null): void {
-        if (this.#isClosed) return;
+    writeSlot(index: number, item: ItemView | null): boolean | void {
+        return this.#writeSlot(index, item, false);
+    }
+
+    /** Writes a slot; a scanner restore is never held back by the expected contents. */
+    #writeSlot(index: number, item: ItemView | null, isRestore: boolean): boolean | void {
+        if (this.#isClosed) return undefined;
         const container = this.#container();
-        if (!container) return;
+        if (!container) return undefined;
 
         const isUiOwned = !this.#playerWritable.has(index);
         try {
             const stack = toItemStack(item, { isUiOwned });
-            this.#scanner.writeSlot({ container, index, stack, isUiOwned });
-            this.#written.record({ index, item, isUiOwned, stack });
+            const isWritten = this.#scanner.writeSlot({ container, index, stack, isUiOwned, isRestore });
+            if (isWritten) this.#written.record({ index, item, isUiOwned, stack });
+            return isWritten;
         } catch (error) {
             this.#reportError(`Failed to write slot ${index}: ${String(error)}`);
+            return undefined;
         }
     }
 

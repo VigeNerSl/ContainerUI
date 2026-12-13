@@ -12,7 +12,7 @@ Every slot of a menu is one of these, decided on every commit by what you declar
 | Declared as | Kind | When the player takes the item | When the player puts an item in |
 | --- | --- | --- | --- |
 | `<slot item>` | decorative | The item is put back. Nothing is called. | The item goes back to the player. Nothing is called. |
-| `<slot item onClick>` | button | `onClick` is called once, then the item is put back. | The item goes back to the player, and `onClick` is called. |
+| `<slot item>` with any of `onClick`, `onDrop`, `onAltClick`, `onQuickMove` | button | The gesture's handler is called once, then the item is put back. | The item goes back to the player, and the click handler is called when it has one. |
 | `<input>` | input | The player keeps it. `onTake`, then `onChange`. | It stays. `onPlace` (or `accept` first), then `onChange`. |
 | nothing | undeclared | — | The item goes back to the player, and the slot is cleared. |
 
@@ -29,22 +29,41 @@ ground. See [Items](items.md#the-anti-duplication-guard).
     index={22}
     item={{ typeId: "minecraft:emerald", name: "§aBuy" }}
     sound="random.orb"
-    onClick={(vigenersl) => {
-        buy(player);
-        if (isLastPurchase) vigenersl.close();
-    }}
+    onClick={(vigenersl) => buy(player)}
+    onAltClick={(vigenersl) => buyTen(player)}
+    onDrop={(vigenersl) => discard(player)}
+    onQuickMove={(vigenersl) => stash(player)}
 />
 ```
 
-When the click completes, the library:
+When the gesture completes, the library:
 
-1. plays `sound` to the player, if set;
-2. calls `onClick` with a `SlotEvent`;
+1. plays `sound` to the player, if set and the gesture has a handler;
+2. calls the handler for that gesture — `onClick` when the gesture has no handler of its own;
 3. puts the button back in its slot (as it is declared *now*, if your handler changed it).
 
 A handler that throws is reported as a `handler-error` diagnostic; the button is still put back.
 Handlers run inside a [batch](reactivity.md#batching-and-flushing), so any number of state changes
 in one handler cause one render.
+
+### Gestures
+
+A button may do something different for each gesture. Declaring any of the four handlers makes
+the slot a button.
+
+| Gesture | `action` | Handler | Notes |
+| --- | --- | --- | --- |
+| Left click, drag onto the cursor, touch tap | `"click"` | `onClick` | The default for any gesture with no handler of its own. |
+| Right click, or a partial drag | `"alt"` | `onAltClick` | The player took fewer items than the slot held. Needs a stack of 2 or more. |
+| Q or Ctrl+Q over the slot, or dragging it out of the window | `"drop"` | `onDrop` | `amount` tells Q from Ctrl+Q. |
+| Shift-click, or a number key that moves it to an empty hotbar slot, with a keyboard | `"quickMove"` | `onQuickMove` | A number key over an occupied hotbar slot reads as a click. So does a touch tap. |
+
+A gesture with no handler of its own goes to `onClick`, so a menu written before gestures existed
+behaves exactly as it did. A gesture with neither its own handler nor `onClick` does nothing: the
+item is still put back.
+
+With the fluent builder, pass the handlers as one object: `.button(22, item, { onClick, onDrop })`.
+A plain function as the third argument is still `onClick`.
 
 ### `SlotEvent`
 
@@ -52,13 +71,15 @@ in one handler cause one render.
 | --- | --- |
 | `index` | The slot the click happened on. |
 | `item` | The item the slot holds, as declared (the button). |
+| `action` | The gesture: `"click"`, `"alt"`, `"drop"` or `"quickMove"`. |
+| `amount` | How many items the gesture moved. On an input (`InputEvent`) it is the count the slot holds after the edit, or held before a full take, and `action` is always `"click"`. |
 | `close()` | Closes the menu. |
 
 ### What counts as a click
 
 On a computer, clicking a button picks it up onto the cursor. The library sees the item on the
-cursor, takes the copy straight back, fires `onClick`, and repaints the button — all in one scan
-pass, usually the same tick. The player sees one click.
+cursor, takes the copy straight back, fires the click handler, and repaints the button — all in one
+scan pass, usually the same tick. The player sees one click.
 
 With touch controls there is no cursor: a tap moves the item straight into the inventory. The
 library finds the copy in the inventory, removes it, and fires.
@@ -69,7 +90,7 @@ then the gesture is still in progress (a drag, for instance), and firing early w
 while a duplicate exists. The consequences:
 
 - Dragging a button into the inventory, shift-clicking it, throwing it, putting it in a bundle: each
-  fires `onClick` once.
+  fires the handler for its gesture once (`onClick` when it has none of its own).
 - Double-clicking to collect all of one item type counts once per button actually collected.
 - If a take is never located (the engine destroyed the item), nothing fires, and the button is
   repainted after about a second.
@@ -78,14 +99,27 @@ while a duplicate exists. The consequences:
   fires, because the button the player lifted no longer exists.
 
 Dropping your own item onto a button counts as pressing it: the item returns to the exact
-inventory slot it came from (or to the player's feet if the inventory is full), and `onClick` fires.
-A swap — dropping your item on a button while it is on the cursor — is one gesture and fires once.
+inventory slot it came from (or to the player's feet if the inventory is full), and the click
+handler fires. A swap — dropping your item on a button while it is on the cursor — is one gesture
+and fires once.
 
 ### Sounds
 
 `sound` is a Bedrock sound id played to the viewer only: `random.click`, `random.orb`,
-`note.pling`, `note.bass`, `random.pop`, `mob.villager.yes`, and so on. It plays for button clicks
-only, before the handler runs.
+`note.pling`, `note.bass`, `random.pop`, `mob.villager.yes`, and so on. It plays when a button
+gesture actually runs a handler: none for a gesture that does nothing.
+
+### Limits
+
+The gesture is worked out from where the taken copy turned up and how many items left the slot, not
+from a click event:
+
+- A right click needs a stack of 2 or more. On a single item the game sends the whole stack, so it
+  reads as a click.
+- A keyboard shift-click and a number key to an empty hotbar slot both read as `quickMove`. Over an
+  occupied hotbar slot a number key reads as `click`.
+- Gamepad input is not measured, and Q is recognised only from where the item turned up: the input
+  mode is checked only for a take that lands in the inventory.
 
 ## Inputs
 

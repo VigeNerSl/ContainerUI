@@ -30,6 +30,17 @@ export type {
 } from "./virtualStorageWindow.js";
 export { VirtualHost, type VirtualHostOptions } from "./virtualHost.js";
 export type { VirtualOpenFailure } from "./openErrors.js";
+export {
+    installHeldItem,
+    openHeldStorage,
+    registerHeldSource,
+    shulkerBoxSource,
+    enderChestSource,
+    type VirtualHeldStorageOptions,
+} from "./heldStorage.js";
+export type { HeldKind, HeldRelease, HeldResume } from "../platform/items/heldRecovery.js";
+export type { HeldItemOptions } from "../platform/items/heldItemTrigger.js";
+export type { HeldOpenEvent, HeldOpenOptions, HeldReport, HeldSource, HeldWriteResult } from "../platform/items/heldStorage.js";
 export { VirtualFormData, type VirtualFormOpenOptions } from "./openForm.js";
 export type {
     VirtualContainer,

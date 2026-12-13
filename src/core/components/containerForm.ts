@@ -2,7 +2,7 @@
 
 import { log } from "../logging/logger.js";
 import { signal, type Signal } from "../reactive/signal.js";
-import { h, type Child, type ComponentType, type InputEvent, type ItemSource, type SlotEvent, type VNode } from "../runtime/element.js";
+import { h, type Child, type ComponentType, type InputEvent, type ItemSource, type SlotEvent, type SlotProps, type VNode } from "../runtime/element.js";
 import { SURFACE_WIDTH, borderIndices, rectIndices, toIndex } from "../runtime/layout.js";
 import { StorageSlots } from "./storageSlots.js";
 import { StorageView } from "./storageView.js";
@@ -35,6 +35,9 @@ export interface Area {
     to: readonly [number, number];
 }
 
+/** Per-gesture handlers of a button. A gesture with no handler of its own reaches `onClick`. */
+export type ButtonOptions = Pick<SlotProps, "onClick" | "onDrop" | "onAltClick" | "onQuickMove">;
+
 /** How {@link ContainerFormBuilder.storage} mirrors a storage. */
 export interface StorageOptions {
     /** First storage slot to mirror. Defaults to 0. */
@@ -49,8 +52,8 @@ export interface StorageOptions {
     onEdit?: (event: InputEvent) => void;
     /** Called for an edit refused because the slot changed under it. */
     onConflict?: (event: InputEvent) => void;
-    /** Read-only mirrors: called when a slot is clicked. */
-    onSlotClick?: (storageIndex: number, item: ItemView | null) => void;
+    /** Read-only mirrors: called when a slot is clicked, with the storage index, the shown item and the slot event. */
+    onSlotClick?: (storageIndex: number, item: ItemView | null, event: SlotEvent) => void;
 }
 
 /**
@@ -129,21 +132,22 @@ export class ContainerFormBuilder {
     }
 
     /**
-     * A button: `onClick` runs once the player's gesture completes.
+     * A button: the handler for the player's gesture runs once it completes.
      *
      * @param index Slot index.
      * @param item The item, or a function returning it.
-     * @param onClick Called on click.
-     * @param sound Sound played on click.
+     * @param actions A click handler, or one handler per gesture.
+     * @param sound Sound played when a handler runs.
      * @throws {RangeError} For an index outside the surface, or inside a storage mirror.
      */
-    button(index: number, item: ItemSource, onClick?: (event: SlotEvent) => void, sound?: string): this {
+    button(index: number, item: ItemSource, actions?: ((event: SlotEvent) => void) | ButtonOptions, sound?: string): this {
+        const handlers: ButtonOptions = typeof actions === "function" ? { onClick: actions } : (actions ?? {});
         return this.#claim(
             index,
             h("slot", {
                 index,
                 item,
-                ...(onClick ? { onClick } : {}),
+                ...handlers,
                 ...(sound ? { sound } : {}),
             }),
         );

@@ -81,6 +81,12 @@ export interface ItemView {
      */
     blockStates?: Readonly<Record<string, string | number | boolean>>;
     /**
+     * Whether the item carries contents a slot probe cannot see, such as a shulker box or a bundle.
+     * Two reads may then return different `native` payloads even when nothing inside changed, so
+     * `native` identity alone cannot tell such views apart.
+     */
+    hasHiddenContents?: boolean;
+    /**
      * Platform-private payload: the real item this view describes. Opaque to the core, carried
      * by {@link cloneItemView} and not compared by {@link areItemsEqual}.
      */
@@ -89,6 +95,9 @@ export interface ItemView {
 
 /** What the player did to a slot. */
 export type InteractionKind = "take" | "place" | "swap";
+
+/** The gesture behind an interaction: a plain click, a partial take, a drop, or a quick move. */
+export type SlotAction = "click" | "alt" | "drop" | "quickMove";
 
 /** A player interaction with one slot. */
 export interface HostInteraction {
@@ -99,6 +108,10 @@ export interface HostInteraction {
     previous: ItemView | null;
     /** Item occupying the slot after the interaction. */
     next: ItemView | null;
+    /** Gesture that moved the item. Absent means a click. */
+    action?: SlotAction;
+    /** How many items the gesture moved. Absent means the slot's amount. */
+    amount?: number;
 }
 
 /** Why a surface closed. */
@@ -114,8 +127,10 @@ export interface HostAdapter {
      *
      * @param index Slot index.
      * @param item The item, or `null` to clear the slot.
+     * @returns `false` when the write was refused and the slot still holds what it did; `undefined`
+     * or `true` otherwise. A host that does not tell is treated as having written.
      */
-    writeSlot(index: number, item: ItemView | null): void;
+    writeSlot(index: number, item: ItemView | null): boolean | void;
 
     /**
      * Reads a slot's current contents.
@@ -300,6 +315,7 @@ export const cloneItemView = (item: ItemView | null): ItemView | null => {
         ...(item.potion !== undefined ? { potion: { ...item.potion } } : {}),
         ...(item.blockStates !== undefined ? { blockStates: { ...item.blockStates } } : {}),
         ...(item.tags !== undefined ? { tags: { ...item.tags } } : {}),
+        ...(item.hasHiddenContents !== undefined ? { hasHiddenContents: item.hasHiddenContents } : {}),
         ...(item.native !== undefined ? { native: item.native } : {}),
     };
 };

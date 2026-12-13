@@ -1,6 +1,6 @@
 /** A storage opened by click: a shulker box, an ender chest and a source of its own. Shown, edited, written through, cleaned up. */
 
-import { makeContainer } from "./fixtures.mjs";
+import { makeContainer, makeShulkerSceneOf } from "./fixtures.mjs";
 
 export const checkShulkerOpen = async ({ check, load, loadEngine }) => {
     const { ItemStack, world, __subscribers, __intervals, __timeouts } = await loadEngine();
@@ -21,79 +21,7 @@ export const checkShulkerOpen = async ({ check, load, loadEngine }) => {
     };
     const describe = (stacks) => (stacks ?? []).map((stack, index) => (stack ? `${index}:${stack.typeId.replace("minecraft:", "")}x${stack.amount}` : null)).filter(Boolean).join(",");
 
-    /**
-     * A world whose dispenser places the loaded shulker above itself, filled from the item's data, and
-     * whose placed shulker turns back into an item with what it holds. A shulker box refuses another.
-     */
-    const makeScene = () => {
-        const blocks = new Map();
-        const entities = new Map();
-        const scene = { blocks, entities, loaded: null, dispenserAt: null };
-        const shulkerContainer = (block) => {
-            const slots = block.slots;
-            return {
-                isValid: true,
-                size: 27,
-                getItem: (index) => slots[index]?.clone(),
-                setItem: (index, stack) => {
-                    if (stack?.typeId.endsWith("shulker_box")) throw new Error("ContainerRulesError: a shulker box cannot hold one");
-                    slots[index] = stack?.clone() ?? null;
-                },
-                clearAll: () => slots.fill(null),
-            };
-        };
-        const dimension = {
-            id: "overworld",
-            heightRange: { min: 0, max: 320 },
-            getEntities: ({ type } = {}) => [...entities.values()].filter((entity) => entity.isValid && (type === undefined || entity.typeId === type)),
-            spawnItem: (stack) => {
-                scene.dropped = [...(scene.dropped ?? []), stack];
-            },
-            getBlock: (position) => {
-                const key = `${position.x},${position.y},${position.z}`;
-                if (!blocks.has(key)) {
-                    const block = {
-                        typeId: "minecraft:air",
-                        isAir: true,
-                        location: { ...position },
-                        slots: new Array(27).fill(null),
-                        setPermutation(permutation) {
-                            block.typeId = permutation.type.id;
-                            block.isAir = block.typeId === "minecraft:air";
-                            if (block.typeId === "minecraft:dispenser") scene.dispenserAt = { ...position };
-                            if (block.typeId === "minecraft:redstone_block" && scene.dispenserAt && scene.loaded) {
-                                const above = dimension.getBlock({ ...scene.dispenserAt, y: scene.dispenserAt.y + 1 });
-                                above.typeId = scene.loaded.typeId;
-                                above.isAir = false;
-                                above.slots = Array.from({ length: 27 }, (_unused, index) => scene.loaded.shulkerContents?.[index]?.clone() ?? null);
-                            }
-                        },
-                        setType(typeId) {
-                            block.typeId = typeId;
-                            block.isAir = typeId === "minecraft:air";
-                            block.slots = new Array(27).fill(null);
-                        },
-                        getComponent: () =>
-                            block.typeId === "minecraft:dispenser"
-                                ? { container: { size: 9, setItem: (_index, stack) => (scene.loaded = stack), clearAll: () => (scene.loaded = null) } }
-                                : { container: shulkerContainer(block) },
-                        getItemStack: (amount, withData) => {
-                            const stack = new ItemStack(block.typeId, amount);
-                            if (withData) stack.shulkerContents = block.slots.map((stored) => stored?.clone() ?? null);
-                            return stack;
-                        },
-                    };
-                    blocks.set(key, block);
-                }
-                return blocks.get(key);
-            },
-        };
-        scene.dimension = dimension;
-        // The scene is all in the overworld: the other dimensions are empty.
-        world.getDimension = (id) => (id === "overworld" ? dimension : { ...dimension, id, getEntities: () => [] });
-        world.getEntity = (id) => entities.get(id);
-        return scene;
-    };
+    const makeScene = makeShulkerSceneOf({ ItemStack, world });
 
     const shulkerHolding = (items) => {
         const stack = new ItemStack("minecraft:red_shulker_box");

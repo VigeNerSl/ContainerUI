@@ -1,6 +1,6 @@
 /** The viewer's side of a surface: their inventory, their cursor, and the sweep for rendered copies. */
 
-import { world, type Container, type ContainerSlot, type ItemStack, type Player, type PlayerCursorInventoryComponent } from "@minecraft/server";
+import { InputMode, world, type Container, type ContainerSlot, type ItemStack, type Player, type PlayerCursorInventoryComponent } from "@minecraft/server";
 import { areItemsEqual, type Dispose, type ItemView } from "../../core/index.js";
 import { CURSOR_INVENTORY_COMPONENT_ID } from "../constants.js";
 import { inventoryContainerOf } from "../storage/inventoryContainer.js";
@@ -123,6 +123,19 @@ export class ViewerInventory {
         const hasChanged = this.#isDirty;
         this.#isDirty = false;
         return hasChanged;
+    }
+
+    /**
+     * Whether the viewer's last input used a touch screen: a tap moves a button straight into the
+     * inventory, while a keyboard quick move does too, and only the input mode tells them apart.
+     */
+    isTouchInput(): boolean {
+        try {
+            return this.player?.inputInfo.lastInputModeUsed === InputMode.Touch;
+        } catch {
+            // The engine refuses the read of a player who is already gone.
+            return false;
+        }
     }
 
     /**

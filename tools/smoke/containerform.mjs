@@ -15,7 +15,7 @@ const thrownBy = (create) => {
 };
 
 await runSuite({ label: "builder", passed: "fluent builder ok", crashed: "builder smoke failed" }, async ({ check, load }) => {
-    const { ContainerFormBuilder, createManualSchedulerHost, configureRuntime, createMemoryStorage, createTestHost, mount, signal } = await load("core/index.js");
+    const { ContainerFormBuilder, createManualSchedulerHost, configureRuntime, createMemoryStorage, createTestHost, mount, signal, h, StorageView } = await load("core/index.js");
 
     configureRuntime(createManualSchedulerHost());
 
@@ -145,6 +145,124 @@ await runSuite({ label: "builder", passed: "fluent builder ok", crashed: "builde
         builder.slot(1, { typeId: "minecraft:apple" });
         app.flush();
         check("a slot added after mount appears on the next commit", host.readSlot(1)?.typeId === "minecraft:apple");
+        app.unmount();
+    }
+
+    // A button takes one handler per gesture, and a gesture without one falls back to onClick.
+    console.log("\n  button gestures\n");
+    {
+        const calls = [];
+        const builder = new ContainerFormBuilder(27).button(
+            11,
+            { typeId: "minecraft:diamond", name: "Buy" },
+            {
+                onClick: () => calls.push("click"),
+                onDrop: () => calls.push("drop"),
+                onAltClick: () => calls.push("alt"),
+                onQuickMove: () => calls.push("quickMove"),
+            },
+            "random.orb",
+        );
+        const { host, app } = render(builder);
+        host.clearHistory();
+
+        host.simulateGesture({ index: 11, action: "drop" });
+        app.flush();
+        check("a drop reaches onDrop", calls.join(",") === "drop", JSON.stringify(calls));
+        check("the button is put back after a drop", host.readSlot(11)?.typeId === "minecraft:diamond");
+        check("its sound plays once", host.sounds.join(",") === "random.orb", JSON.stringify(host.sounds));
+
+        host.simulateGesture({ index: 11, action: "alt" });
+        app.flush();
+        check("an alt click reaches onAltClick", calls.join(",") === "drop,alt", JSON.stringify(calls));
+
+        host.simulateGesture({ index: 11, action: "quickMove" });
+        app.flush();
+        check("a quick move reaches onQuickMove", calls.join(",") === "drop,alt,quickMove", JSON.stringify(calls));
+
+        host.simulateTake(11);
+        app.flush();
+        check("a plain take still reaches onClick", calls.join(",") === "drop,alt,quickMove,click", JSON.stringify(calls));
+        app.unmount();
+    }
+    {
+        // Only onDrop is declared: an alt click and a click have no handler of their own.
+        const calls = [];
+        const builder = new ContainerFormBuilder(27).button(12, { typeId: "minecraft:emerald", name: "Sell" }, { onDrop: () => calls.push("drop") }, "random.orb");
+        const { host, app } = render(builder);
+        host.clearHistory();
+
+        host.simulateGesture({ index: 12, action: "alt" });
+        app.flush();
+        check("a gesture with no handler and no onClick does nothing", calls.length === 0 && host.sounds.length === 0, JSON.stringify({ calls, sounds: host.sounds }));
+        check("and its item is still put back", host.readSlot(12)?.typeId === "minecraft:emerald");
+
+        host.simulateGesture({ index: 12, action: "drop" });
+        app.flush();
+        check("the declared gesture runs", calls.join(",") === "drop", JSON.stringify(calls));
+        check("and only then does the sound play", host.sounds.join(",") === "random.orb", JSON.stringify(host.sounds));
+        app.unmount();
+    }
+    {
+        // A button with onClick and no onAltClick sends an alt click to onClick.
+        const calls = [];
+        const builder = new ContainerFormBuilder(27).button(13, { typeId: "minecraft:paper", name: "Info" }, { onClick: () => calls.push("click") });
+        const { host, app } = render(builder);
+        host.clearHistory();
+
+        host.simulateGesture({ index: 13, action: "alt", amount: 3 });
+        app.flush();
+        check("an unhandled gesture falls back to onClick", calls.join(",") === "click", JSON.stringify(calls));
+        app.unmount();
+    }
+    {
+        // The event carries the gesture and how many items moved.
+        let seen = null;
+        const builder = new ContainerFormBuilder(27).button(14, { typeId: "minecraft:diamond", name: "Buy" }, {
+            onDrop: (vigenersl) => {
+                const { action, amount } = vigenersl;
+                seen = { action, amount };
+            },
+        });
+        const { host, app } = render(builder);
+        host.clearHistory();
+
+        host.simulateGesture({ index: 14, action: "drop", amount: 3 });
+        app.flush();
+        check("the event names the gesture", seen?.action === "drop", JSON.stringify(seen));
+        check("and how many items it moved", seen?.amount === 3, JSON.stringify(seen));
+        app.unmount();
+    }
+
+    // A StorageView passes the SlotEvent after its own index and shown item.
+    console.log("\n  StorageView gestures\n");
+    {
+        const calls = [];
+        const storage = createMemoryStorage(1, [{ typeId: "minecraft:diamond", name: "Lot" }]);
+        const host = createTestHost({ slotCount: 9 });
+        const app = mount(
+            () =>
+                h(StorageView, {
+                    storage,
+                    onSlotClick: (storageIndex, item, vigenersl) => {
+                        const { action, amount } = vigenersl;
+                        calls.push({ storageIndex, name: item?.name, action, amount });
+                    },
+                }),
+            host,
+        );
+
+        host.simulateGesture({ index: 0, action: "drop", amount: 2 });
+        app.flush();
+        check(
+            "StorageView passes a drop to onSlotClick",
+            calls[0]?.storageIndex === 0 && calls[0]?.name === "Lot" && calls[0]?.action === "drop" && calls[0]?.amount === 2,
+            JSON.stringify(calls),
+        );
+
+        host.simulateGesture({ index: 0, action: "click" });
+        app.flush();
+        check("StorageView passes a plain click to onSlotClick", calls[1]?.action === "click", JSON.stringify(calls));
         app.unmount();
     }
 });

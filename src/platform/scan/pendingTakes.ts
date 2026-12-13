@@ -71,6 +71,7 @@ export class PendingTakes {
         item,
         probe,
         amount,
+        slotAmount,
         shouldFireTrigger,
         isGathered = false,
     }: {
@@ -78,6 +79,7 @@ export class PendingTakes {
         item: ItemView;
         probe: SlotProbe;
         amount: number;
+        slotAmount: number;
         shouldFireTrigger: boolean;
         isGathered?: boolean;
     }): void {
@@ -88,6 +90,7 @@ export class PendingTakes {
             typeId: probe.typeId,
             name: probe.name,
             amount: Math.max(1, amount),
+            slotAmount,
             ticksWaiting: 0,
             ticksHeld: 0,
             shouldFireTrigger,

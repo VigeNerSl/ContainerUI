@@ -117,6 +117,7 @@ export class SurfaceScanner {
             takeSwept: () => viewer.takeSwept(),
             playerSlotCount: () => viewer.prepareSlots(),
             takePlayerInventoryChange: () => viewer.takeChange(),
+            isTouchInput: () => viewer.isTouchInput(),
             probePlayer: (index) => viewer.probe(index),
             readPlayer: (index) => viewer.read(index),
             reducePlayer: (index, amount) => viewer.reduce(index, amount),
@@ -146,18 +147,43 @@ export class SurfaceScanner {
      * storage item written to a UI-owned slot is watched; and a storage button the write replaces
      * gives the viewer back what they put in it.
      *
+     * An `input` slot the player has changed but no pass has read yet keeps what they did: the scan
+     * knows what it expects there, and the repaint waits for it. Scanner restores are always written.
+     *
      * @param write.container The surface's container.
      * @param write.index Surface slot.
      * @param write.stack The stack to write, or `undefined` to empty the slot.
      * @param write.isUiOwned Whether the slot is the UI's rather than an `input`.
+     * @param write.isRestore Whether the scanner itself is restoring the slot.
+     * @returns Whether the slot was written.
      * @throws When the engine refuses the write.
      */
-    writeSlot({ container, index, stack, isUiOwned }: { container: Container; index: number; stack: ItemStack | undefined; isUiOwned: boolean }): void {
+    writeSlot({
+        container,
+        index,
+        stack,
+        isUiOwned,
+        isRestore = false,
+    }: {
+        container: Container;
+        index: number;
+        stack: ItemStack | undefined;
+        isUiOwned: boolean;
+        isRestore?: boolean;
+    }): boolean {
+        if (!isUiOwned && !isRestore && !this.#matchesExpected(container, index)) return false;
         const own = this.#storageButtons.takeOwnItemsAt(container, index);
         container.setItem(index, stack);
         this.#tracker.invalidatePending(index);
         this.#storageButtons.record({ index, stack, isUiOwned });
         this.#host.viewer.returnOwnItems(own);
+        return true;
+    }
+
+    /** Whether a surface slot still holds what the scan expects there. */
+    #matchesExpected(container: Container, index: number): boolean {
+        const stack = container.getItem(index);
+        return this.#host.expected.matches(index, stack ? probeOfStack(stack) : null);
     }
 
     /** Gives the viewer back what they put in a storage item on a button, as the surface closes. */

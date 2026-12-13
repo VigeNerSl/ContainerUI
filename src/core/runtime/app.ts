@@ -1,6 +1,6 @@
 /** Mounting and the commit phase: renders a tree onto a host and writes only what changed. */
 
-import { cloneItemView, isSameItem, type HostAdapter, type HostInteraction, type ItemView } from "../host/host.js";
+import { cloneItemView, isSameItem, type HostAdapter, type HostInteraction, type ItemView, type SlotAction } from "../host/host.js";
 import { createEffect } from "../reactive/effect.js";
 import { signal, type Signal } from "../reactive/signal.js";
 import { createScope, disposeScope, reportScopeError, runWithScope, type Scope } from "../reactive/owner.js";
@@ -256,10 +256,15 @@ class SurfaceApp implements App {
 
             // An empty slot is not a button.
             if (slot.kind === "button" && slot.item) {
-                if (slot.sound) this.host.playSound?.(slot.sound);
-                this.#invoke(() => slot.onClick?.(this.#createSlotEvent(slot)), "onClick");
-                // The handler closed the menu: nothing is restored into it.
-                if (this.#isUnmounted) return;
+                const action = interaction.action ?? "click";
+                const gesture = this.#gestureHandler(slot, action);
+                if (gesture) {
+                    if (slot.sound) this.host.playSound?.(slot.sound);
+                    const amount = interaction.amount ?? interaction.previous?.amount ?? 1;
+                    this.#invoke(() => gesture.handler(this.#createSlotEvent({ slot, action, amount })), gesture.label);
+                    // The handler closed the menu: nothing is restored into it.
+                    if (this.#isUnmounted) return;
+                }
             }
 
             // Display and button slots belong to the tree: put the item back.
@@ -289,7 +294,7 @@ class SurfaceApp implements App {
         this.#lastWritten.set(slot.index, stored);
 
         const event: InputEvent = {
-            ...this.#createSlotEvent(slot),
+            ...this.#createSlotEvent({ slot, amount: stored?.amount ?? previous?.amount ?? 1 }),
             item: stored,
             previous,
             next: stored,
@@ -311,21 +316,44 @@ class SurfaceApp implements App {
         this.#interactionRevision.update((revision) => revision + 1);
     }
 
-    #createSlotEvent(slot: ResolvedSlot): SlotEvent {
+    /** The handler a gesture reaches: its own, else `onClick`; `undefined` when neither exists. */
+    #gestureHandler(slot: ResolvedSlot, action: SlotAction): { handler: (event: SlotEvent) => void; label: string } | undefined {
+        if (action === "drop" && slot.onDrop) return { handler: slot.onDrop, label: "onDrop" };
+        if (action === "alt" && slot.onAltClick) return { handler: slot.onAltClick, label: "onAltClick" };
+        if (action === "quickMove" && slot.onQuickMove) return { handler: slot.onQuickMove, label: "onQuickMove" };
+        if (slot.onClick) return { handler: slot.onClick, label: "onClick" };
+        return undefined;
+    }
+
+    #createSlotEvent({
+        slot,
+        action = "click",
+        amount,
+    }: {
+        slot: ResolvedSlot;
+        action?: SlotAction;
+        amount?: number;
+    }): SlotEvent {
         return {
             index: slot.index,
             item: slot.item,
+            action,
+            amount: amount ?? slot.item?.amount ?? 1,
             close: () => this.host.close("programmatic"),
         };
     }
 
     #write(index: number, item: ItemView | null): void {
         if (this.#isUnmounted) return;
+        let isWritten: boolean | void = undefined;
         try {
-            this.host.writeSlot(index, item);
+            isWritten = this.host.writeSlot(index, item);
         } catch (error) {
             this.#report({ kind: "write-failed", message: `Slot ${index} could not be written (${item?.typeId ?? "empty"}): ${String(error)}`, detail: error });
         }
+        // A refused write did not reach the slot: keep what it actually holds, so the next scan sees
+        // the player's change instead of comparing it with an item that was never written.
+        if (isWritten === false) return;
         // Recorded either way, so a bad item is not retried on every commit. A copy, so an item
         // changed in place still differs from what was written.
         this.#lastWritten.set(index, cloneItemView(item));

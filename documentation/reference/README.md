@@ -22,8 +22,10 @@ Types are listed with the functions that use them.
 
 Types: `VNode<P>` (`{ type, props, key }`), `Child`, `Key` (`string | number`), `ElementType`,
 `IntrinsicType` (`"slot" | "input" | "box" | "row" | "column" | "grid"`), `ComponentType<P>`,
-`ElementPropsMap`, `SlotProps`, `InputProps`, `LayoutProps`, `GridProps`, `LayerProps`, `ItemSource`
-(`ItemView | null | (() => ItemView | null)`), `SlotEvent`, `InputEvent`.
+`ElementPropsMap`, `SlotProps` (`index`, `item`, `onClick`, `onDrop`, `onAltClick`, `onQuickMove`, `sound`),
+`InputProps`, `LayoutProps`, `GridProps`, `LayerProps`, `ItemSource`
+(`ItemView | null | (() => ItemView | null)`), `SlotEvent`, `SlotAction` (`"click" | "alt" | "drop" | "quickMove"`),
+`InputEvent`.
 [Elements and layout](../guides/elements-and-layout.md) · [Interaction](../guides/interaction.md)
 
 ### JSX runtime (`containerui/jsx-runtime`)
@@ -193,7 +195,8 @@ Types: `Reveal`, `RevealState`, `RevealOptions`, `RevealOrder`, `TimeSource`, `M
 | `ContainerFormBuilder` **core** | `new ContainerFormBuilder(size, width = 9)` | `title`, `slot`, `button`, `input`, `reserve`, `component`, `border`, `fill`, `rect`, `pattern`, `storage`, `build`, `resolvedTitle`, `claimedIndices`. [→](../guides/fluent-builder.md) |
 | `ContainerFormData` | `new ContainerFormData(size, width = 9)` | Bedrock: adds `onClose(handler)` and `open(player, options?)`. |
 
-Types: `InputOptions`, `Area`, `StorageOptions`, `ContainerFormOpenOptions`.
+Types: `InputOptions`, `ButtonOptions` (`onClick`, `onDrop`, `onAltClick`, `onQuickMove`), `Area`,
+`StorageOptions`, `ContainerFormOpenOptions`.
 
 ## Storage
 
@@ -269,11 +272,11 @@ Types: `HeldSource`, `HeldWriteResult`, `HeldKind`, `HeldRelease`, `HeldResume`,
 
 | Export | Signature | |
 | --- | --- | --- |
-| `createTestHost` **core** | `createTestHost(options?: TestHostOptions): TestHost` | [→](../guides/testing.md#the-test-host) |
+| `createTestHost` **core** | `createTestHost(options?: TestHostOptions): TestHost` | `simulateTake`, `simulatePlace`, `simulateSwap` and `simulateGesture` send interactions. [→](../guides/testing.md#the-test-host) |
 
 Types: `HostAdapter`, `HostInteraction`, `InteractionKind` (`"take" | "place" | "swap"`), `CloseReason`
 (`"player" | "programmatic" | "invalidated" | "distance" | "timeout"`), `TestHost`, `TestHostOptions`,
-`WriteRecord`. [Custom hosts](../guides/custom-hosts.md)
+`GestureSimulation`, `WriteRecord`. [Custom hosts](../guides/custom-hosts.md)
 
 ## Bedrock runtime
 
@@ -311,6 +314,8 @@ copied tree), not by the stable main entry. They need the `@minecraft/server` be
 | --- | --- | --- |
 | `VirtualFormData` | `new VirtualFormData(size, width = 9)` | The form builder, opening on a `VirtualContainer`; `input` and `storage` throw. `open(player, options?)` returns `VirtualContainerSession`. [→](../guides/virtual-containers.md#quick-start-the-builder) |
 | `openVirtualContainer` | `(player, element, options: OpenVirtualOptions) => VirtualContainerSession` | Opens a tree on an engine `VirtualContainer`. [→](../guides/virtual-containers.md#quick-start-openvirtualcontainer-h-and-state) |
+| `installHeldItem`, `openHeldStorage` | the stable signatures | A storage opened at once on a `VirtualContainer`, with no entity and no click. [→](../guides/held-storage.md#virtual-containers-beta) |
+| `shulkerBoxSource`, `enderChestSource`, `registerHeldSource` | the stable signatures | The same sources and recovery as the stable entry. [→](../guides/held-storage.md#the-sources) |
 | `registerVirtualBlock` | `({ registry, componentName, windowSize?, title?, render? }) => void` | A block whose own inventory opens on a click. [→](../guides/virtual-containers.md#a-block-that-opens-its-own-inventory) |
 | `openVirtualBlock` | `(player, block, options?) => boolean` | Opens a block's own inventory from your code. |
 | `registerVirtualEntityBlock` | `({ registry, componentName, size, windowSize?, title?, render? }) => void` | A block with a second storage of 1 to 126 slots. [→](../guides/virtual-containers.md#a-block-with-a-bigger-storage) |
@@ -321,7 +326,9 @@ Types: `OpenVirtualOptions`, `VirtualContainerSession`, `VirtualFormOpenOptions`
 `VirtualStorageOptions`, `VirtualStorageContext`, `VirtualStorageTitleContext`, `VirtualHostOptions`,
 `VirtualOpenFailure`, `VirtualContainer`, `VirtualContainerAfterEvents`,
 `VirtualContainerCloseAfterEvent`, `VirtualContainerCloseReason`,
-`VirtualContainerItemChangeAfterEvent`, `VirtualContainerOpenErrorReason`.
+`VirtualContainerItemChangeAfterEvent`, `VirtualContainerOpenErrorReason`, and the storages opened
+by click: `VirtualHeldStorageOptions`, `HeldSource`, `HeldWriteResult`, `HeldKind`, `HeldRelease`,
+`HeldResume`, `HeldReport`, `HeldItemOptions`, `HeldOpenOptions`, `HeldOpenEvent`.
 
 ## Item database
 
@@ -376,4 +383,4 @@ Types: `SlotProbe`, `PendingTake`, `TakeResolution`, `TrackerIO`, `ScanPassResul
 
 | Export | |
 | --- | --- |
-| `VERSION` **core** | The library version string, such as `"1.0.0-beta.7"`. |
+| `VERSION` **core** | The library version string, such as `"1.0.0-beta.8"`. |

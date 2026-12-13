@@ -2,6 +2,35 @@
 
 Every public release, newest first. Breaking changes are listed under their own heading.
 
+## 1.0.0-beta.8 - 2026-12-13
+
+The shared packs are unchanged (`1.0.3`).
+
+### Added
+
+- **Storages opened by click on virtual containers.** The Virtual entry now exports `installHeldItem`,
+  `openHeldStorage`, `shulkerBoxSource`, `enderChestSource` and `registerHeldSource`, opening a
+  storage on an engine `VirtualContainer` at once: no `containerui:held_storage` entity and no click
+  to wait for. The same `HeldSource` contract, write-through, close settlement and recovery as the
+  entity entry apply; `clickWaitTicks` is accepted and ignored. See
+  [Storages opened by click](documentation/guides/held-storage.md#virtual-containers-beta).
+- **Button gestures.** A `<slot>` can declare `onDrop`, `onAltClick` and `onQuickMove` next to `onClick`; a gesture
+  with no handler of its own goes to `onClick`. `SlotEvent` gains `action` and `amount`;
+  `ContainerFormBuilder.button` takes the handlers as one object. `createTestHost` gains `simulateGesture`;
+  `SlotAction` is exported from `containerui/core`.
+
+### Changed
+
+- A button's `sound` plays only when a gesture actually runs a handler.
+- `StorageView`'s `onSlotClick` receives the clicked slot's `SlotEvent` as a third argument, so it can tell
+  gestures apart; two-argument callbacks still work.
+
+### Fixed
+
+- A storage no longer serves a cached view of a shulker box or bundle whose contents changed behind it: such
+  items are read again, and writing a stale view back cannot roll the contents back.
+- A repaint no longer overwrites an input slot that the player changed before the change was read.
+
 ## 1.0.0-beta.7 - 2026-12-11
 
 ### Fixed

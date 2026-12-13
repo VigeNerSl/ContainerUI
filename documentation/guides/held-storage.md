@@ -27,6 +27,31 @@ installHeldItem({
 The screen is the game's own chest: there are no buttons, no layout and no scan. For a menu of your
 own that opens on a click, use [`openBy: "click"`](bedrock-runtime.md#opening-by-click) instead.
 
+## Virtual containers (beta)
+
+The virtual entry (`VirtualFormData.js`) exports the same `installHeldItem`, `openHeldStorage`,
+`shulkerBoxSource`, `enderChestSource` and `registerHeldSource` with the same `HeldSource` contract,
+but it opens an engine `VirtualContainer` at once: there is no entity in the player's head and no
+click to wait for. A sneak with a registered item shows the screen directly, and `openHeldStorage`
+returns once it is open.
+
+```js
+import { enderChestSource, installHeldItem } from "./ContainerUI/VirtualFormData.js";
+
+installHeldItem({
+    matches: (item) => item.typeId === "minecraft:ender_chest",
+    source: () => enderChestSource(),
+    title: "Ender chest",
+});
+```
+
+`clickWaitTicks` is accepted for compatibility with the entity entry and ignored: there is no click
+to wait for. A source over 54 slots is refused, since that is the largest screen the virtual backend
+creates. A player who leaves with the screen open cannot have its last tick written, so the storage
+keeps what was last written; the registered `release` runs when they next join, as in the entity
+entry. Everything else, including writing every change through in the tick it happens, closing on a
+death, and `uninstallBedrockRuntime()`, works as described below.
+
 ## The storage keeps the items
 
 The items never leave the storage. The entity only shows a copy, and the library writes each change

@@ -5,7 +5,7 @@
  * into a UI-owned slot goes back to the player. Changes in input slots are reported at once.
  */
 
-import type { ItemView } from "../../core/host/host.js";
+import type { ItemView, SlotAction } from "../../core/host/host.js";
 import { HeldGroundEvents } from "./heldGround.js";
 import { LookalikeWatch } from "./lookalikeWatch.js";
 import { isKindOf, isLotOf, isRelocationOf, isReturnOf, isViewOf, PendingTakes, type TakeMatcher } from "./pendingTakes.js";
@@ -156,6 +156,7 @@ export class InteractionTracker {
                     item: previous,
                     probe: previousProbe,
                     amount: delta,
+                    slotAmount: previousProbe.amount,
                     shouldFireTrigger: !isGathered,
                     isGathered,
                 });
@@ -176,6 +177,7 @@ export class InteractionTracker {
                 item: previous,
                 probe: previousProbe,
                 amount: previousProbe.amount,
+                slotAmount: previousProbe.amount,
                 shouldFireTrigger: !isSwap && !isGathered,
                 isGathered,
             });
@@ -293,9 +295,28 @@ export class InteractionTracker {
         };
     }
 
-    #emit({ index, previous, next }: { index: number; previous: ItemView | null; next: ItemView | null }): void {
+    #emit({
+        index,
+        previous,
+        next,
+        action,
+        amount,
+    }: {
+        index: number;
+        previous: ItemView | null;
+        next: ItemView | null;
+        action?: SlotAction;
+        amount?: number;
+    }): void {
         this.#interactionCount++;
-        this.#io.emit({ index, kind: interactionKindOf(previous, next), previous, next });
+        this.#io.emit({
+            index,
+            kind: interactionKindOf(previous, next),
+            previous,
+            next,
+            ...(action ? { action } : {}),
+            ...(amount !== undefined ? { amount } : {}),
+        });
     }
 
     /** Completes a located take: fires it, or only reclaims it for a swap or a gather. */
@@ -309,7 +330,19 @@ export class InteractionTracker {
         this.#io.report?.(`take-resolved slot=${take.surfaceSlot} item=${take.typeId} via=${resolution} outcome=${outcome}`);
         if (!take.shouldFireTrigger) return;
         if (take.item) this.#pending.rememberFire(take.item);
-        this.#emit({ index: take.surfaceSlot, previous: take.item, next: null });
+        this.#emit({ index: take.surfaceSlot, previous: take.item, next: null, action: this.#actionOf(take, resolution), amount: take.amount });
+    }
+
+    /**
+     * The gesture a located take came from. A drop is always a drop; a quick move and a touch tap
+     * both land in the inventory; everything else is a partial take when fewer items left the slot
+     * than it held.
+     */
+    #actionOf(take: PendingTake, resolution: TakeResolution): SlotAction {
+        if (resolution === "ground") return "drop";
+        const isToInventory = resolution === "player-inventory" || resolution === "swept";
+        if (isToInventory && !this.#io.isTouchInput?.()) return "quickMove";
+        return take.amount < take.slotAmount ? "alt" : "click";
     }
 
     /** Resolves items dragged from one UI-owned slot to another. */

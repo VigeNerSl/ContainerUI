@@ -12,6 +12,9 @@ export interface SlotStorage {
      * Reads a slot. Tracked. A view with `native` must return the same payload object on every
      * read until the slot changes.
      *
+     * An item whose contents a slot probe cannot see, such as a shulker box or a bundle, is
+     * excepted by `ContainerStorage`: it may be read again as a new object once its contents change.
+     *
      * @param index Slot index.
      * @returns The item, or `null` for an empty slot.
      */

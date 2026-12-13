@@ -27,9 +27,9 @@ const looksSame = (first: ItemView | null, second: ItemView | null): boolean => 
     return first.typeId === second.typeId && (first.amount ?? 1) === (second.amount ?? 1) && (first.name ?? "") === (second.name ?? "");
 };
 
-/** Same look and same payload. */
+/** Same look and same payload; an item with hidden contents cannot be told apart by its payload. */
 const isSameContents = (first: ItemView | null, second: ItemView | null): boolean => {
-    return looksSame(first, second) && first?.native === second?.native;
+    return looksSame(first, second) && (first?.hasHiddenContents === true || second?.hasHiddenContents === true || first?.native === second?.native);
 };
 
 /**

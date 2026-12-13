@@ -9,6 +9,7 @@ export const checkEntityStorage = async ({ check, load, loadEngine, core, freshR
     const { PlayerInventoryStorage } = await load("platform/storage/playerStorage.js");
     const { BlockStorage } = await load("platform/block/blockStorage.js");
     const { setBlockContainerLogger } = await load("platform/block/blockEvents.js");
+    const { fromItemStack } = await load("platform/items/itemConversion.js");
 
     {
         const player = { ...storageEntity(ItemStack, 36), id: "player-storage-1", name: "Steve" };
@@ -84,6 +85,71 @@ export const checkEntityStorage = async ({ check, load, loadEngine, core, freshR
         check("an unchanged slot keeps its view", storage.get(3) === kept);
         crate.slots[3] = new ItemStack("minecraft:iron_ingot", 1);
         check("a slot whose count changed behind its back is read again", storage.get(3)?.amount === 1);
+        BlockStorage.evict(crate.id);
+    }
+    {
+        // Contents are not in a slot's probe: an item carrying them must be read again every time.
+        const crate = { ...storageEntity(ItemStack, 9), id: "block-storage-with-contents" };
+        const storage = BlockStorage.forEntity(crate);
+        const contentsOf = (stack) =>
+            (stack?.shulkerContents ?? [])
+                .filter(Boolean)
+                .map((stored) => `${stored.typeId}x${stored.amount}`)
+                .join(",");
+        const shulker = (items) => {
+            const stack = new ItemStack("minecraft:red_shulker_box");
+            stack.shulkerContents = items;
+            return stack;
+        };
+
+        crate.slots[0] = shulker([new ItemStack("minecraft:diamond", 3)]);
+        const old = storage.get(0);
+        check("a shulker box slot is read", old?.typeId === "minecraft:red_shulker_box", old?.typeId);
+        check("a shulker box whose contents cannot be read is not reused", storage.get(0) !== old);
+
+        crate.slots[0] = shulker([new ItemStack("minecraft:emerald", 5)]);
+        const current = storage.get(0);
+        check("a shulker box changed behind the storage's back is read again", contentsOf(current?.native) === "minecraft:emeraldx5", contentsOf(current?.native));
+        check("and comes back as a fresh view", current !== old);
+
+        storage.set(0, old);
+        check(
+            "writing a stale shulker view back does not restore its contents",
+            contentsOf(storage.get(0)?.native) === "minecraft:emeraldx5",
+            contentsOf(storage.get(0)?.native),
+        );
+
+        const lookAlike = new ItemStack("minecraft:red_shulker_box");
+        lookAlike.shulkerContents = [new ItemStack("minecraft:emerald", 4)];
+        storage.set(0, fromItemStack(lookAlike));
+        check(
+            "writing a different look-alike shulker box replaces the contents",
+            contentsOf(storage.get(0)?.native) === "minecraft:emeraldx4",
+            contentsOf(storage.get(0)?.native),
+        );
+
+        crate.slots[1] = shulker([new ItemStack("minecraft:gold_ingot", 2)]);
+        const fromOtherSlot = storage.get(1);
+        storage.set(0, fromOtherSlot);
+        check(
+            "a shulker view handed out for another slot is written",
+            contentsOf(storage.get(0)?.native) === "minecraft:gold_ingotx2",
+            contentsOf(storage.get(0)?.native),
+        );
+
+        const bundle = new ItemStack("minecraft:bundle");
+        bundle.getComponent("minecraft:inventory").container.setItem(0, new ItemStack("minecraft:apple", 2));
+        crate.slots[2] = bundle;
+        const bundleBefore = storage.get(2);
+        check("an unchanged bundle returns the same view", storage.get(2) === bundleBefore);
+        bundle.getComponent("minecraft:inventory").container.setItem(0, new ItemStack("minecraft:emerald", 4));
+        const bundleAfter = storage.get(2);
+        const stored = bundleAfter?.native?.getComponent("minecraft:inventory")?.container.getItem(0);
+        check("a bundle changed behind the storage's back is read again", stored?.typeId === "minecraft:emerald" && bundleAfter !== bundleBefore, stored?.typeId);
+
+        crate.slots[1] = new ItemStack("minecraft:iron_ingot", 4);
+        const kept = storage.get(1);
+        check("an ordinary stack still returns the same view", kept !== null && storage.get(1) === kept);
         BlockStorage.evict(crate.id);
     }
     {
@@ -187,5 +253,29 @@ export const checkEntityStorage = async ({ check, load, loadEngine, core, freshR
         check("a player who leaves drops both their storages", PlayerEnderStorage.forPlayer(player) !== storage && PlayerInventoryStorage.forPlayer(player) !== inventoryStorage);
         PlayerEnderStorage.evict(player.id);
         PlayerInventoryStorage.evict(player.id);
+    }
+    {
+        // A shulker box carries contents a slot probe cannot see: taking it from a mirror is not a conflict.
+        const crate = { ...storageEntity(ItemStack, 9), id: "block-storage-shulker-mirror" };
+        const storage = BlockStorage.forEntity(crate);
+        const shulker = new ItemStack("minecraft:red_shulker_box");
+        shulker.shulkerContents = [new ItemStack("minecraft:diamond", 3)];
+        crate.slots[0] = shulker;
+
+        const { h, mount, createTestHost, StorageSlots } = core;
+        const { clock } = freshRuntime();
+        const host = createTestHost({ slotCount: 9 });
+        const conflicts = [];
+        mount(() => h(StorageSlots, { storage, index: 0, count: 9, onConflict: (event) => conflicts.push(event.index) }), host, { syncMount: true });
+
+        const shulkerView = storage.get(0);
+        host.simulateTake(0);
+        clock.runPending();
+        check("taking a shulker box from a mirrored slot is not a conflict", conflicts.length === 0 && storage.get(0) === null, `conflicts=${conflicts.join(",")}`);
+
+        host.simulatePlace(0, shulkerView);
+        clock.runPending();
+        check("placing a shulker box in a mirrored slot stores it", storage.get(0)?.typeId === "minecraft:red_shulker_box", storage.get(0)?.typeId);
+        BlockStorage.evict(crate.id);
     }
 };

@@ -5,13 +5,16 @@
  */
 
 import { toDisplayView, type ItemView } from "../host/host.js";
-import { h, type Child } from "../runtime/element.js";
+import { h, type Child, type SlotEvent } from "../runtime/element.js";
 import { renderStorageRange, type StorageRangeProps } from "./storageRange.js";
 
 /** Props of {@link StorageView}. */
 export interface StorageViewProps extends StorageRangeProps {
-    /** Called with the storage index and the shown item of a clicked slot. */
-    onSlotClick?: ((storageIndex: number, item: ItemView | null) => void) | undefined;
+    /**
+     * Called with the storage index, the shown item and the slot event of a clicked slot. Every
+     * gesture reaches it, so `event.action` and `event.amount` tell them apart.
+     */
+    onSlotClick?: ((storageIndex: number, item: ItemView | null, event: SlotEvent) => void) | undefined;
     /** Played on click when `onSlotClick` is set. */
     sound?: string | undefined;
     /**
@@ -48,7 +51,7 @@ export const StorageView = (props: StorageViewProps): Child => {
             item: () => viewOf(storageIndex),
             ...(onSlotClick
                 ? {
-                      onClick: () => onSlotClick(storageIndex, viewOf(storageIndex)),
+                      onClick: (event: SlotEvent) => onSlotClick(storageIndex, viewOf(storageIndex), event),
                       ...(props.sound ? { sound: props.sound } : {}),
                   }
                 : {}),

@@ -48,6 +48,9 @@ export interface ResolvedSlot {
     /** Whether a controlled input's source holds the real item. */
     isMirror?: boolean;
     onClick?: SlotProps["onClick"];
+    onDrop?: SlotProps["onDrop"];
+    onAltClick?: SlotProps["onAltClick"];
+    onQuickMove?: SlotProps["onQuickMove"];
     sound?: string;
     accept?: InputProps["accept"];
     onPlace?: InputProps["onPlace"];
@@ -330,11 +333,15 @@ class RenderPass {
         const index = this.#placeIn(frame, props.index);
         if (index === null) return;
 
+        const isButton = Boolean(props.onClick || props.onDrop || props.onAltClick || props.onQuickMove);
         this.#assign({
             index,
-            kind: props.onClick ? "button" : "display",
+            kind: isButton ? "button" : "display",
             item: this.#resolveItem({ source: props.item, parent, label: `item of slot ${index}` }),
             ...(props.onClick ? { onClick: props.onClick } : {}),
+            ...(props.onDrop ? { onDrop: props.onDrop } : {}),
+            ...(props.onAltClick ? { onAltClick: props.onAltClick } : {}),
+            ...(props.onQuickMove ? { onQuickMove: props.onQuickMove } : {}),
             ...(props.sound ? { sound: props.sound } : {}),
         });
     }

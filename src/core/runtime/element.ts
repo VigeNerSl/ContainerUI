@@ -1,6 +1,6 @@
 /** The element model: plain `{ type, props, key }` records, compatible with the standard JSX transform. */
 
-import type { ItemView } from "../host/host.js";
+import type { ItemView, SlotAction } from "../host/host.js";
 
 /** Identifies an element among its siblings across renders. */
 export type Key = string | number;
@@ -45,6 +45,13 @@ export interface SlotEvent {
     readonly index: number;
     /** Item the runtime believes the slot holds. */
     readonly item: ItemView | null;
+    /** Gesture that caused the event. Always `"click"` on an input. */
+    readonly action: SlotAction;
+    /**
+     * On a button, how many items the gesture moved. On an input, how many the slot holds after the
+     * edit, or held before a full take.
+     */
+    readonly amount: number;
     /** Closes the surface. */
     close(): void;
 }
@@ -78,9 +85,18 @@ export interface SlotProps {
     index?: number;
     /** The item. Pass a function to update the slot without re-rendering its component. */
     item: ItemSource;
-    /** Makes the slot a button: called once the player's click completes. */
+    /**
+     * Makes the slot a button: called once the player's click completes. A gesture with no handler
+     * of its own also reaches this one.
+     */
     onClick?: (event: SlotEvent) => void;
-    /** Sound played on click. */
+    /** Called when the player drops the button with Q or Ctrl+Q, or drags it out of the window. */
+    onDrop?: (event: SlotEvent) => void;
+    /** Called when the player takes part of the stack: a right click, or a partial drag. */
+    onAltClick?: (event: SlotEvent) => void;
+    /** Called when the player shift-clicks the button, or moves it to an empty hotbar slot with a number key. */
+    onQuickMove?: (event: SlotEvent) => void;
+    /** Sound played when a handler runs. */
     sound?: string;
     key?: Key;
 }

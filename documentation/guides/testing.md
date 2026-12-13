@@ -68,6 +68,7 @@ can pin exactly how many a change causes.
 | `simulateTake(index)` | The player empties a slot. |
 | `simulatePlace(index, item)` | The player puts `item` into a slot. |
 | `simulateSwap(index, item)` | The player swaps the slot's contents for `item`. |
+| `simulateGesture({ index, action?, amount?, kind?, next? })` | The player makes any gesture: its `action` (`"click"`, `"alt"`, `"drop"`, `"quickMove"`) and `amount`. |
 | `readSlot(index)` | What a slot holds now. |
 | `snapshot()` | Every slot, by index. |
 | `writes` | Every `{ index, item }` written, in order. |
@@ -80,10 +81,12 @@ can pin exactly how many a change causes.
 
 Slot indices outside `0..slotCount-1` throw `RangeError`.
 
-The test host reports every gesture at once: a `simulateTake` on a button fires `onClick`
-immediately. The Bedrock-specific parts — waiting until a take is located, reclaiming copies from the
-cursor, returning an item inserted into a button or an undeclared slot to the player — are the
-adapter's job and are not simulated. The core's side of them is: the slot is restored or cleared.
+The test host reports one interaction per gesture: `simulateTake`, `simulatePlace` and `simulateSwap`
+send a plain click, and `simulateGesture` sends any action and amount. A button's handler runs at once, once per
+interaction, and the core restores or clears the slot. The Bedrock-specific
+parts — waiting until a take is located, reclaiming copies from the cursor, returning an item inserted
+into a button or an undeclared slot to the player — are the adapter's job and are not simulated. The
+core's side of them is: the slot is restored or cleared.
 
 ## Flushing
 

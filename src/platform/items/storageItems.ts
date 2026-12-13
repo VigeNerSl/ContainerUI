@@ -2,7 +2,15 @@
 
 import type { Container, ItemInventoryComponent, ItemStack } from "@minecraft/server";
 import { INVENTORY_COMPONENT_ID } from "../constants.js";
+import { signatureOf } from "./heldCompare.js";
 import { isRenderedItem } from "./itemMarker.js";
+import { isShulkerBox } from "./shulkerLeftovers.js";
+
+/** Every bundle type: undyed, and one per dye colour. */
+const BUNDLE_PATTERN = /^minecraft:(?:(?:white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)_)?bundle$/;
+
+/** Whether the item type stores items inside the item itself, such as a bundle or a shulker box. */
+export const isStorageItemType = (typeId: string): boolean => isShulkerBox(typeId) || BUNDLE_PATTERN.test(typeId);
 
 /**
  * The container of a storage item, such as a bundle.
@@ -16,6 +24,37 @@ export const storageContainerOf = (stack: ItemStack): Container | undefined => {
         return (stack.getComponent(INVENTORY_COMPONENT_ID) as ItemInventoryComponent | undefined)?.container;
     } catch {
         return undefined;
+    }
+};
+
+/**
+ * Whether an item carries contents a slot probe cannot see: a bundle, a shulker box, or any item with
+ * its own inventory. Such an item must be read again rather than trusted from a cache.
+ *
+ * @param stack Any stack.
+ * @returns Whether its contents change without the type, amount, name or a view showing it.
+ */
+export const carriesContents = (stack: ItemStack): boolean => isStorageItemType(stack.typeId) || storageContainerOf(stack) !== undefined;
+
+/**
+ * A fingerprint of what a storage item holds, nested. Two reads of one item come back as different
+ * `ItemStack` objects even when nothing inside changed; this tells the two cases apart.
+ *
+ * @param stack A storage item.
+ * @returns What it holds, or `null` when the item exposes no readable container: such a view must
+ * not be reused, as its contents cannot be compared.
+ */
+export const contentsFingerprintOf = (stack: ItemStack): string | null => {
+    const container = storageContainerOf(stack);
+    if (!container) return null;
+    try {
+        return Array.from({ length: container.size }, (_unused, index) => {
+            const stored = container.getItem(index);
+            if (!stored) return "";
+            return `${stored.typeId}\u0000${stored.amount}\u0000${signatureOf(stored) ?? stored.nameTag ?? ""}`;
+        }).join("\u0001");
+    } catch {
+        return null;
     }
 };
 

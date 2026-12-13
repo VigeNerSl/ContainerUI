@@ -150,7 +150,7 @@ new ContainerFormData(54)
 | `accept` | Refuse incoming items (real access). |
 | `onEdit` | Called after each edit reaches the storage (real access). |
 | `onConflict` | Called for an edit refused because the slot changed under it (real access). |
-| `onSlotClick` | `(storageIndex, item) => void` for read-only mirrors. |
+| `onSlotClick` | `(storageIndex, item, event) => void` for read-only mirrors; `event.action` and `event.amount` tell gestures apart. |
 
 The mirrored range is claimed, so `fill` and `border` skip it. It throws `RangeError` when every slot
 is already claimed, when the range would run past the last slot, or when it would run over a slot

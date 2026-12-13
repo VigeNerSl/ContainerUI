@@ -4,6 +4,7 @@ import { ItemStack, type Container, type ContainerSlot } from "@minecraft/server
 import { areItemsEqual, signal, type ItemView, type ReadonlySignal, type SlotStorage } from "../../core/index.js";
 import { createContainerWatcher, type ContainerWatcher } from "./containerWatch.js";
 import { fromItemStack, toStorageStack } from "../items/itemConversion.js";
+import { carriesContents, contentsFingerprintOf } from "../items/storageItems.js";
 import { probeOfHandle, probeOfStack, slotHandlesOf } from "../scan/slotHandles.js";
 import { isSameProbe, type SlotProbe } from "../scan/slotMatching.js";
 
@@ -11,9 +12,13 @@ import { isSameProbe, type SlotProbe } from "../scan/slotMatching.js";
 interface CachedSlot {
     readonly view: ItemView | null;
     readonly probe: SlotProbe | null;
+    /** Whether the item carries contents the probe cannot see; such a view needs a contents check. */
+    readonly hasContents: boolean;
+    /** A fingerprint of those contents, so an unchanged read can keep the view. */
+    readonly contents: string | null;
 }
 
-const EMPTY_SLOT: CachedSlot = { view: null, probe: null };
+const EMPTY_SLOT: CachedSlot = { view: null, probe: null, hasContents: false, contents: null };
 
 /** Returns the live container, or `null` once it is gone. */
 export type ContainerResolver = () => Container | null;
@@ -26,8 +31,10 @@ export abstract class ContainerStorage implements SlotStorage {
     readonly #defaultWatchIntervalTicks: number;
     readonly #version = signal(0);
     readonly #watcher: ContainerWatcher;
-    /** One view per slot until the slot changes. */
+    /** One view per slot until the slot changes; an item carrying contents is read again and checked every time. */
     readonly #cache = new Map<number, CachedSlot>();
+    /** The slot each hidden-contents payload was handed out for, so only that slot's stale view is skipped. */
+    readonly #nativeSlots = new WeakMap<ItemStack, number>();
     /** Slot handles for checking a cached view against its slot, kept while valid. */
     #handles: ContainerSlot[] | null = null;
     /** Whether the container's handles are invalid as soon as they are handed out, so slots are read instead. */
@@ -95,11 +102,15 @@ export abstract class ContainerStorage implements SlotStorage {
      * The view is kept while the slot holds what it was read from, so an unchanged slot returns the
      * same object. A slot changed behind the storage's back — through a chest's own screen, or by
      * the player dropping an item — is read again, watched or not.
+     *
+     * The exception is an item that carries contents a probe cannot see, such as a shulker box or a
+     * bundle: its contents can change without the slot's type, amount or name changing, so it is
+     * read again on every call, and its view is kept only while a readable fingerprint is unchanged.
      */
     get(index: number): ItemView | null {
         this.#version.value;
         const cached = this.#cache.get(index);
-        if (cached && this.#isCurrentByHandle(index, cached)) return cached.view;
+        if (cached && !cached.hasContents && this.#isCurrentByHandle(index, cached)) return cached.view;
 
         const container = this._container();
         if (!container) {
@@ -109,14 +120,22 @@ export abstract class ContainerStorage implements SlotStorage {
         try {
             const stack = container.getItem(index);
             const probe = stack ? probeOfStack(stack) : null;
+            const hasContents = stack !== undefined && carriesContents(stack);
+            const contents = stack && hasContents ? contentsFingerprintOf(stack) : null;
             this.#hasReportedReadFailure = false;
             // Where no handle could tell, the read itself does: an unchanged slot keeps its view. As
             // with a handle, unchanged means the same type, amount and name: a change made elsewhere
             // to only the enchantments, durability, lore or data of a stack is seen with the next
-            // change the probe sees.
-            if (cached && isSameProbe(probe, cached.probe)) return cached.view;
+            // change the probe sees. A stack carrying contents keeps its view only while those
+            // contents, which the probe cannot see, are readable and unchanged too.
+            if (cached && !hasContents && !cached.hasContents && isSameProbe(probe, cached.probe)) return cached.view;
+            if (cached && cached.hasContents && hasContents && contents !== null && cached.contents === contents && isSameProbe(probe, cached.probe)) {
+                return cached.view;
+            }
             const view = fromItemStack(stack);
-            this.#cache.set(index, { view, probe });
+            if (view && hasContents) view.hasHiddenContents = true;
+            if (view && hasContents && view.native instanceof ItemStack) this.#nativeSlots.set(view.native, index);
+            this.#cache.set(index, { view, probe, hasContents, contents });
             return view;
         } catch (error) {
             this.#reportReadFailure(`slot ${index}: ${String(error)}`);
@@ -128,7 +147,9 @@ export abstract class ContainerStorage implements SlotStorage {
      * {@inheritDoc SlotStorage.set}
      *
      * Writing an empty slot as empty, or writing back the view {@link get} returned for a slot that
-     * still holds that item, changes nothing and notifies no one.
+     * still holds that item, changes nothing and notifies no one. For a slot holding contents, a
+     * view with no payload, or one this storage handed out for that same slot, is skipped too: it
+     * cannot bring other contents. Any other view is written, even when it looks the same.
      *
      * @throws {Error} When the container is gone.
      */
@@ -153,6 +174,14 @@ export abstract class ContainerStorage implements SlotStorage {
                 this.#cache.set(index, EMPTY_SLOT);
                 return true;
             }
+            if (current && carriesContents(current)) {
+                if (!areItemsEqual(fromItemStack(current), item)) return false;
+                // A view with no payload cannot carry contents back, so writing it would only empty
+                // them: it is skipped. A view of this slot may also be stale, and writing it back
+                // would restore old contents: it is skipped too. Any other view is written, since
+                // two look-alike items can hold different contents.
+                return !(item.native instanceof ItemStack) || this.#nativeSlots.get(item.native) === index;
+            }
             // Identity, not a look: two stacks that look alike can differ in data a view does not carry.
             return this.#cache.get(index)?.view === item && areItemsEqual(fromItemStack(current), item);
         } catch {
@@ -166,9 +195,13 @@ export abstract class ContainerStorage implements SlotStorage {
      */
     #remember(index: number, item: ItemView | null, stack: ItemStack | undefined): void {
         const probe = stack ? probeOfStack(stack) : null;
+        const hasContents = stack !== undefined && carriesContents(stack);
+        const contents = stack && hasContents ? contentsFingerprintOf(stack) : null;
         this.#watcher.record(index, probe);
         if (item === null || item.native instanceof ItemStack) {
-            this.#cache.set(index, { view: item, probe });
+            const view = item && hasContents && item.hasHiddenContents !== true ? { ...item, hasHiddenContents: true } : item;
+            if (view && hasContents && view.native instanceof ItemStack) this.#nativeSlots.set(view.native, index);
+            this.#cache.set(index, { view, probe, hasContents, contents });
             return;
         }
         this.#cache.delete(index);

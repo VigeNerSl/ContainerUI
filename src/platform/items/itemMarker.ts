@@ -30,6 +30,15 @@ export const applyDynamicMarker = (stack: ItemStack): boolean => {
 export const MAX_LORE_LINES = 20;
 export const MAX_LORE_LINE_LENGTH = 50;
 
+/**
+ * Invisible suffix on the clamp note line. An author's own `×100` line never ends with it, so only
+ * the note the renderer wrote is stripped.
+ */
+export const CLAMP_NOTE_SUFFIX = "§r§r";
+
+/** The line the renderer writes when a button asks for more than its type stacks to: `×<requested>` plus the suffix. */
+const CLAMP_NOTE = new RegExp(`^×\\d+${CLAMP_NOTE_SUFFIX}$`);
+
 /** A line holding only the marker, twice, so a reader can tell it from a consumer line that ended in the marker. */
 const MARKER_LINE = LEGACY_UI_ITEM_MARKER + LEGACY_UI_ITEM_MARKER;
 
@@ -72,6 +81,19 @@ export const applyLoreMarker = (lore: string[]): void => {
 export const stripLoreMarker = (lore: readonly string[]): string[] => {
     if (lore.length === 1 && lore[0] === LEGACY_UI_ITEM_MARKER) return [];
     return lore.filter((line) => line !== MARKER_LINE).map((line) => line.split(LEGACY_UI_ITEM_MARKER).join(""));
+};
+
+/**
+ * Removes the clamp note the renderer adds when a button asks for more than its type stacks to. Only
+ * the line it wrote — `×<requested>` plus the invisible suffix — goes, so an author's own `×100`
+ * line survives. Call it after {@link stripLoreMarker}: the marker may ride that same last line.
+ *
+ * @internal
+ */
+export const stripClampNote = (lore: readonly string[]): string[] => {
+    const last = lore[lore.length - 1];
+    if (last === undefined || !CLAMP_NOTE.test(last)) return [...lore];
+    return lore.slice(0, -1);
 };
 
 /**

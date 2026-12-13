@@ -182,6 +182,41 @@ export const checkTakes = async ({ check, makeWorld }) => {
         check("the whole stack is reclaimed", world.player[1] === null, `left=${JSON.stringify(world.player[1])}`);
     }
 
+    // A button asking for more than its type stacks to is taken by the count the slot holds.
+    {
+        const world = makeWorld({ surface: [item("minecraft:ender_pearl", 64, "Buy")], player: [null, null] });
+        world.tracker.runPass();
+        check("the clamped button keeps its view amount", world.expected.view(0)?.amount === 64);
+
+        world.surface[0] = null; // the whole stack lifted
+        world.player[1] = item("minecraft:ender_pearl", 16, "Buy");
+        world.tracker.runPass();
+
+        check("taking the whole clamped stack fires one trigger", world.emitted.length === 1, `emitted=${world.emitted.length}`);
+        check("the whole take carries the count the slot held", world.emitted[0]?.amount === 16, `amount=${world.emitted[0]?.amount}`);
+        check("the whole clamped stack is reclaimed", world.player[1] === null, `left=${JSON.stringify(world.player[1])}`);
+        check("nothing is left pending after the whole take", world.tracker.pendingCount === 0);
+    }
+
+    // Part of a button asking for more than its type stacks to resolves too.
+    {
+        const world = makeWorld({ surface: [item("minecraft:ender_pearl", 64, "Buy")], player: [null, null] });
+        world.tracker.runPass();
+        world.surface[0] = item("minecraft:ender_pearl", 8, "Buy"); // 8 of the 16 left the slot
+        world.tracker.runPass();
+
+        check("a partial take of a clamped button fires nothing yet", world.emitted.length === 0, `emitted=${world.emitted.length}`);
+        check("the partial take is pending", world.tracker.pendingCount === 1);
+
+        world.player[0] = item("minecraft:ender_pearl", 8, "Buy");
+        world.tracker.runPass();
+
+        check("the partial take of a clamped button fires one trigger", world.emitted.length === 1, `emitted=${world.emitted.length}`);
+        check("the partial take carries the count that left", world.emitted[0]?.amount === 8, `amount=${world.emitted[0]?.amount}`);
+        check("the partial half is reclaimed", world.player[0] === null, `left=${JSON.stringify(world.player[0])}`);
+        check("nothing is left pending after the partial take", world.tracker.pendingCount === 0);
+    }
+
     // A right-click split leaves the same button, smaller: not a swap.
     {
         const world = makeWorld({ surface: [item("minecraft:diamond", 16, "Buy")], player: [null, null, null] });

@@ -22,11 +22,13 @@ import {
 import {
     applyDynamicMarker,
     applyLoreMarker,
+    CLAMP_NOTE_SUFFIX,
     hasLegacyMarker,
     hasDynamicMarker,
     isRenderedItem,
     MAX_LORE_LINE_LENGTH,
     MAX_LORE_LINES,
+    stripClampNote,
     stripLoreMarker,
 } from "./itemMarker.js";
 import { storageContainerOf } from "./storageItems.js";
@@ -432,7 +434,7 @@ export const toItemStack = (view: ItemView | null, options: ToItemStackOptions =
     const requested = view.amount ?? 1;
     const described = view.lore ?? [];
     // `setItem` clamps the stack to its limit, so the last lore line keeps the requested count.
-    const noted = requested > stack.maxAmount ? [...described.slice(0, MAX_LORE_LINES - 1), `×${requested}`] : described;
+    const noted = requested > stack.maxAmount ? [...described.slice(0, MAX_LORE_LINES - 1), `×${requested}${CLAMP_NOTE_SUFFIX}`] : described;
     const lore = fitLore(noted, stack.typeId);
     if (!applyDynamicMarker(stack)) applyLoreMarker(lore);
     if (lore.length > 0) stack.setLore(lore);
@@ -467,7 +469,8 @@ export const fromItemStack = (stack: ItemStack | undefined): ItemView | null => 
 
     const rawLore = stack.getLore();
     const isLoreMarked = hasLegacyMarker(rawLore);
-    const lore = isLoreMarked ? stripLoreMarker(rawLore) : rawLore;
+    // The marker may ride the clamp note's line: strip the marker first, then the note.
+    const lore = stripClampNote(isLoreMarked ? stripLoreMarker(rawLore) : rawLore);
     // The lore was read once above: only the dynamic marker is left to check.
     const isMarked = isLoreMarked || hasDynamicMarker(stack);
 

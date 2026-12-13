@@ -52,6 +52,25 @@ export const checkLoreMarker = async ({ check, ItemStack, toItemStack, toStorage
             check("a real stackable item with a long last line is marked", shown !== undefined && isRenderedItem(shown));
             check("and reads back with its lore", JSON.stringify(fromItemStack(shown)?.lore) === JSON.stringify(lot.getLore()), JSON.stringify(fromItemStack(shown)?.lore));
 
+            // A button asking for more than its type stacks to keeps the requested count in an
+            // invisible note; reading it back gives the count the engine clamped to, without it.
+            {
+                const clamped = toItemStack({ typeId: "minecraft:ender_pearl", amount: 64, lore: ["a"] });
+                const read = fromItemStack(clamped);
+                check("a clamped button reads back the count the slot holds", read?.amount === 16, `amount=${read?.amount}`);
+                check("and its lore without the clamp note", JSON.stringify(read?.lore) === JSON.stringify(["a"]), JSON.stringify(read?.lore));
+
+                const bare = fromItemStack(toItemStack({ typeId: "minecraft:ender_pearl", amount: 64 }));
+                check("a clamped button without lore reads back no lore", bare?.lore === undefined, JSON.stringify(bare?.lore));
+
+                const authored = fromItemStack(toItemStack({ typeId: "minecraft:ender_pearl", amount: 1, lore: ["×100"] }));
+                check("an author's own × line is kept", JSON.stringify(authored?.lore) === JSON.stringify(["×100"]), JSON.stringify(authored?.lore));
+
+                // A stackable item keeps the marker on that same last line: strip the marker first, then the note.
+                const markedNote = fromItemStack(toItemStack({ typeId: "minecraft:golden_apple", amount: 100, lore: ["a"] }));
+                check("a stackable clamped button strips the note under the marker", markedNote?.amount === 64 && JSON.stringify(markedNote?.lore) === JSON.stringify(["a"]), JSON.stringify({ amount: markedNote?.amount, lore: markedNote?.lore }));
+            }
+
             // A consumer lore the engine would refuse is cut and reported, not thrown.
             let overlong;
             try {

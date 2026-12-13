@@ -6,6 +6,16 @@ export const item = (typeId, amount = 1, name = "") => ({ typeId, amount, name }
 /** The probe of a view, or `null`. */
 export const probeOf = (view) => (view ? { typeId: view.typeId, amount: view.amount ?? 1, name: view.name ?? "" } : null);
 
+/** Stack limits of the types the stub knows, matching the engine's clamp on a write. */
+const MAX_STACKS = { "minecraft:ender_pearl": 16 };
+
+/** The view a slot holds once the engine clamps a written amount to the type's limit. */
+const clampedView = (view) => {
+    if (!view) return null;
+    const max = MAX_STACKS[view.typeId] ?? 64;
+    return (view.amount ?? 1) > max ? { ...view, amount: max } : view;
+};
+
 /**
  * Creates `makeWorld` over the tracker classes loaded from the build.
  *
@@ -49,7 +59,12 @@ export const worldFactory = ({ ExpectedSlots, InteractionTracker }) => ({
     };
 
     const expected = new ExpectedSlots(state.surface.length);
-    state.surface.forEach((view, index) => expected.record(index, view));
+    const write = (index, view) => {
+        const held = clampedView(view);
+        state.surface[index] = held;
+        expected.record(index, view, probeOf(held));
+    };
+    surface.forEach((view, index) => write(index, view ?? null));
 
     state.tracker = new InteractionTracker({
         slotCount: state.surface.length,
@@ -60,8 +75,7 @@ export const worldFactory = ({ ExpectedSlots, InteractionTracker }) => ({
         },
         readSurface: (index) => state.surface[index] ?? null,
         restoreSurface: (index, view) => {
-            state.surface[index] = view;
-            expected.record(index, view);
+            write(index, view);
             if (restoreInvalidates) state.tracker.invalidatePending(index);
         },
         isPlayerWritable: (index) => writable.includes(index),
@@ -131,8 +145,7 @@ export const worldFactory = ({ ExpectedSlots, InteractionTracker }) => ({
 
     /** The core's repaint of a slot after an interaction, invalidation included. */
     state.applyCoreRepaint = (index, view) => {
-        state.surface[index] = view;
-        expected.record(index, view);
+        write(index, view);
         state.tracker.invalidatePending(index);
     };
     state.expected = expected;

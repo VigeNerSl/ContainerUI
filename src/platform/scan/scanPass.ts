@@ -130,6 +130,7 @@ export class InteractionTracker {
         this.#changedSlots++;
 
         const previous = io.expected.view(index);
+        const previousProbe = io.expected.probe(index);
         const next = probe ? io.readSurface(index) : null;
 
         if (io.isPlayerWritable(index)) {
@@ -144,11 +145,9 @@ export class InteractionTracker {
 
         io.expected.record(index, next);
 
-        const previousProbe = previous ? probeOfView(previous) : null;
-
         // Same item, different count: a split, not a swap.
         if (previous && previousProbe && next && probe && isSameVisibleItem(previous, next)) {
-            const delta = (previous.amount ?? 1) - probe.amount;
+            const delta = previousProbe.amount - probe.amount;
             if (delta > 0) {
                 const isGathered = this.#pending.isGathering(previous, delta);
                 this.#pending.add({

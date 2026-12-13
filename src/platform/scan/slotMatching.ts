@@ -110,6 +110,13 @@ export class ExpectedSlots {
         return this.#view[index] ?? null;
     }
 
+    /** The signature a slot was written with, which a view may overstate when the stack was clamped. */
+    probe(index: number): SlotProbe | null {
+        const typeId = this.#typeId[index] ?? "";
+        if (typeId === "") return null;
+        return { typeId, amount: this.#amount[index] ?? 0, name: this.#name[index] ?? "" };
+    }
+
     /** Whether a slot should hold this kind of item: type and name, whatever the count. */
     isKindAt(index: number, kind: { typeId: string; name: string }): boolean {
         const typeId = this.#typeId[index];

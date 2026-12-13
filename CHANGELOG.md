@@ -2,6 +2,14 @@
 
 Every public release, newest first. Breaking changes are listed under their own heading.
 
+## 1.0.0-beta.10 - 2026-12-13
+
+The shared packs are unchanged (`1.0.3`).
+
+### Fixed
+
+- Taking a button that asks for more of an item than it stacks to (such as 64 ender pearls) no longer leaves the marked stack with the player: the take now matches the count the slot actually holds, so the gesture fires and the copy is reclaimed. A whole take and a partial take both fire.
+
 ## 1.0.0-beta.9 - 2026-12-13
 
 The shared packs are unchanged (`1.0.3`).

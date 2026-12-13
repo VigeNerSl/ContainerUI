@@ -3,7 +3,7 @@
 import { EquipmentSlot, type Container, type Dimension, type EntityEquippableComponent, type ItemStack, type Player, type Vector3 } from "@minecraft/server";
 import { EQUIPPABLE_COMPONENT_ID } from "../constants.js";
 import { inventoryContainerOf } from "../storage/inventoryContainer.js";
-import { isRenderedItem, stripLoreMarker } from "./itemMarker.js";
+import { isRenderedItem, stripClampNote, stripLoreMarker } from "./itemMarker.js";
 import { addOwnItems, storageContainerOf, takeOwnItemsOut } from "./storageItems.js";
 import { probeOfStack } from "../scan/slotHandles.js";
 import type { SlotProbe } from "../scan/slotMatching.js";
@@ -158,7 +158,7 @@ export const realItemsOf = (container: Container): { index: number; stack: ItemS
 export const removedProbeOf = (stack: ItemStack): SlotProbe => {
     const probe = probeOfStack(stack);
     try {
-        return { ...probe, lore: stripLoreMarker(stack.getLore()) };
+        return { ...probe, lore: stripClampNote(stripLoreMarker(stack.getLore())) };
     } catch {
         return probe;
     }

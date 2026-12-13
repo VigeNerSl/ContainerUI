@@ -9,7 +9,11 @@ import { checkInstall } from "./itemguard/install.mjs";
 import { checkLoreMarker } from "./itemguard/lore.mjs";
 
 await runSuite({ label: "anti-dupe", passed: "anti-dupe smoke ok", crashed: "anti-dupe smoke failed", engine: "itemguard.js" }, async ({ check, load, loadEngine }) => {
-    const { ItemStack, system, world } = await loadEngine();
+    const { ItemStack, system, world, __runs } = await loadEngine();
+    /** Runs every callback `system.run` queued, as the next tick would. */
+    const runDeferred = () => {
+        while (__runs.length > 0) __runs.shift()();
+    };
     const { fromItemStack, isRenderedItem, toItemStack, toStorageStack } = await load("platform/items/itemConversion.js");
     const { getItemGuardStats, installItemGuard, setItemGuardLogger, onMarkedItemDestroyed } = await load("platform/items/itemGuard.js");
     const { UI_ITEM_MARKER_PROPERTY, LEGACY_UI_ITEM_MARKER, ITEM_ENTITY_TYPE_ID } = await load("platform/constants.js");
@@ -127,16 +131,40 @@ await runSuite({ label: "anti-dupe", passed: "anti-dupe smoke ok", crashed: "ant
     // Death drops and spilled containers never raise entityItemDrop.
     const spawnedButton = itemEntity(toItemStack({ typeId: "minecraft:emerald" }));
     world.afterEvents.entitySpawn.emit({ entity: spawnedButton, cause: "Spawned" });
-    check("a UI item spawned by any means is destroyed", spawnedButton.removed === true);
+    check("a spawned UI item is not destroyed inside the spawn event", spawnedButton.removed === false);
+    runDeferred();
+    check("a UI item spawned by any means is destroyed on the next tick", spawnedButton.removed === true);
 
     const mob = itemEntity(toItemStack({ typeId: "minecraft:emerald" }), "minecraft:zombie");
     world.afterEvents.entitySpawn.emit({ entity: mob, cause: "Spawned" });
+    check("a non-item spawn queues nothing", __runs.length === 0);
+    runDeferred();
     check("a non-item entity is ignored", mob.removed === false);
 
     // entitySpawn fires for everything, so a non-item entity must cost no inspection.
     const inspectedBefore = getItemGuardStats().inspected;
     world.afterEvents.entitySpawn.emit({ entity: mob, cause: "Spawned" });
+    runDeferred();
     check("non-item entities cost no inspection", getItemGuardStats().inspected === inspectedBefore);
+
+    // A thrown button raises entitySpawn and entityItemDrop in one tick: the drop names the owner first,
+    // and the deferred spawn handler finds the item already gone.
+    {
+        const claims = [];
+        const stop = onMarkedItemDestroyed((probe, ownerId) => {
+            claims.push(ownerId);
+            return false;
+        });
+        const thrown = itemEntity(toItemStack({ typeId: "minecraft:diamond", name: "Buy" }));
+        world.afterEvents.entitySpawn.emit({ entity: thrown, cause: "Spawned" });
+        check("a spawn no longer destroys before the drop event of the same tick", thrown.removed === false);
+        world.afterEvents.entityItemDrop.emit({ entity: { id: "player-Q" }, items: [thrown] });
+        runDeferred();
+        check("a spawn and its drop announce exactly one removal", claims.length === 1, claims.join(","));
+        check("and the removal names the thrower", claims[0] === "player-Q", claims.join(","));
+        check("the item is destroyed once", thrown.removed === true);
+        stop();
+    }
 
     // A drop is routed to the player who threw it.
     {
@@ -427,16 +455,17 @@ await runSuite({ label: "anti-dupe", passed: "anti-dupe smoke ok", crashed: "ant
         }
     }
 
-    // Six destructions above: the plain drop, the spawn, the routed throw, the thrown pane, the
-    // non-array iterable, and the drop whose listener threw. The join sweep counts separately.
+    // Seven destructions above: the plain drop, the spawn, the spawn followed by a drop, the routed
+    // throw, the thrown pane, the non-array iterable, and the drop whose listener threw.
+    // The join sweep counts separately.
     const stats = getItemGuardStats();
-    check("stats counted every destruction", stats.destroyed === 6, `destroyed=${stats.destroyed}`);
+    check("stats counted every destruction", stats.destroyed === 7, `destroyed=${stats.destroyed}`);
     check("no removal failures", stats.removalFailed === 0);
     // One report per destruction, the unreadable-items report, the join sweep, the three
     // refused uses (pearl, first block interaction, entity), the opener's chest-open sweep, and
     // the four container sweeps (chest open, chest close, minecart, ender chest close); a menu and
     // an empty container report nothing.
-    check("the guard reported each destruction, sweep and refusal", reported.length === 16, `reported=${reported.length}`);
+    check("the guard reported each destruction, sweep and refusal", reported.length === 17, `reported=${reported.length}`);
 
     // A marked item lying in a chunk when it loads was never spawned: entityLoad is the only event it raises.
     {
@@ -485,7 +514,7 @@ await runSuite({ label: "anti-dupe", passed: "anti-dupe smoke ok", crashed: "ant
         check("a copy after the unreadable slot is still swept", equipment.Offhand === undefined, JSON.stringify(equipment.Offhand));
     }
 
-    await checkBundles({ check, load, ItemStack, toItemStack, world, onMarkedItemDestroyed, itemEntity });
+    await checkBundles({ check, load, ItemStack, toItemStack, world, onMarkedItemDestroyed, itemEntity, runDeferred });
 
     await checkLoreMarker({ check, ItemStack, toItemStack, toStorageStack, fromItemStack, isRenderedItem });
 

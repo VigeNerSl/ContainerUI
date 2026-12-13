@@ -2,6 +2,14 @@
 
 Every public release, newest first. Breaking changes are listed under their own heading.
 
+## 1.0.0-beta.9 - 2026-12-13
+
+The shared packs are unchanged (`1.0.3`).
+
+### Fixed
+
+- A button thrown with Q is no longer sometimes lost: the spawn handler destroys the loose copy on the next tick, so the drop event can name its owner first.
+
 ## 1.0.0-beta.8 - 2026-12-13
 
 The shared packs are unchanged (`1.0.3`).

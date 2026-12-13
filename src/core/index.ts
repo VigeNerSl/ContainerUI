@@ -250,4 +250,4 @@ export {
 export { createTestHost, type TestHost, type TestHostOptions, type WriteRecord, type GestureSimulation } from "./host/testHost.js";
 
 /** The library version. */
-export const VERSION = "1.0.0-beta.8";
+export const VERSION = "1.0.0-beta.9";

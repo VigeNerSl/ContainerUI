@@ -4,7 +4,7 @@
  * player put in it.
  */
 
-export const checkBundles = async ({ check, load, ItemStack, toItemStack, world, onMarkedItemDestroyed, itemEntity }) => {
+export const checkBundles = async ({ check, load, ItemStack, toItemStack, world, onMarkedItemDestroyed, itemEntity, runDeferred }) => {
     console.log("\n  bundles\n");
 
     /** A bundle holding `contents`, one per slot. */
@@ -173,6 +173,7 @@ export const checkBundles = async ({ check, load, ItemStack, toItemStack, world,
         lying.location = { x: 4, y: 64, z: 4 };
         lying.dimension = { spawnItem: (stack, location) => spawned.push({ stack, location }) };
         world.afterEvents.entitySpawn.emit({ entity: lying });
+        runDeferred();
         check("a loose bundle copy is destroyed", lying.removed === true);
         check("and the player's item in it is left on the ground", spawned.length === 1 && spawned[0].stack.typeId === "minecraft:wind_charge" && !isRenderedItem(spawned[0].stack), JSON.stringify(spawned.map((entry) => entry.stack.typeId)));
         check("where the copy lay", spawned[0]?.location === lying.location);

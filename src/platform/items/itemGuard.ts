@@ -282,10 +282,20 @@ const onItemDropped = (vigenersl: EntityItemDropAfterEvent): void => {
     });
 };
 
-/** A loose item spawned during play. One loaded with its chunk goes through `onEntityLoaded` instead. */
+/**
+ * A loose item spawned during play: destroyed on the next tick, after `entityItemDrop` of this one has
+ * named its thrower. One loaded with its chunk goes through `onEntityLoaded` instead.
+ */
 const onEntitySpawned = (vigenersl: EntitySpawnAfterEvent): void => {
     const { entity } = vigenersl;
-    destroyIfRendered({ candidate: entity, reason: "spawn" });
+    if (entity.typeId !== ITEM_ENTITY_TYPE_ID) return;
+    system.run(() => {
+        try {
+            destroyIfRendered({ candidate: entity, reason: "spawn" });
+        } catch (error) {
+            report(`handler=entitySpawn failed error=${String(error)}`);
+        }
+    });
 };
 
 /**

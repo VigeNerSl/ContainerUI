@@ -204,9 +204,12 @@ export const world = {
     getAllPlayers() { return [...this.onlinePlayers]; },
 };
 
+/** Callbacks queued by `system.run`; a test drains them by hand, as a tick would. */
+export const __runs = [];
+
 export const system = {
     currentTick: 0,
-    run: (callback) => (callback(), 0),
+    run: (callback) => (__runs.push(callback), 0),
     runTimeout: () => 0,
     runInterval: () => 0,
     clearRun: () => undefined,
